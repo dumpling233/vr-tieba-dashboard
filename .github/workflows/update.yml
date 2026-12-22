@@ -1,0 +1,74 @@
+name: Update VR-DHI Data
+
+on:
+  schedule:
+    # Daily at 00:17 UTC (08:17 UTC+8 Beijing time)
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+    inputs:
+      full_rebuild:
+        description: 'Force full 30-day bootstrap fetch instead of incremental sync'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vr-dhi-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore rolling 30-day cache from Release
+        if: ${{ inputs.full_rebuild != true }}
+        run: |
+          mkdir -p cache
+          gh release download cache-latest -p thread_store.json.gz -D cache --clobber || echo "No existing cache release found; will run bootstrap."
+
+      - name: Run incremental Tieba sync & VR-DHI calculation
+        run: |
+          EXTRA_ARGS=""
+          if [ "${{ inputs.full_rebuild }}" = "true" ]; then
+            EXTRA_ARGS="--full"
+          fi
+          python -u scripts/update_data.py $EXTRA_ARGS
+
+      - name: Persist updated rolling cache to Release (zero git bloat)
+        run: |
+          if ! gh release view cache-latest >/dev/null 2>&1; then
+            gh release create cache-latest --title "Rolling 30-Day Cache" --notes "Auto-updated compact 30-day Tieba entity cache (kept outside git commit history)."
+          fi
+          gh release upload cache-latest cache/thread_store.json.gz --clobber
+
+      - name: Commit and push updated data files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json vr_dhi_rankings.csv
+          if git diff --cached --quiet; then
+            echo "No data changes to commit."
+          else
+            TS=$(TZ=Asia/Shanghai date "+%Y-%m-%d %H:%M UTC+8")
+            git commit -m "chore(data): auto-update VR-DHI (${TS})"
+            git push
+          fi

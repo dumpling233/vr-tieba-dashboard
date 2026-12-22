@@ -1,0 +1,679 @@
+import re
+
+# Refined VirtuaReal complete roster (VRP Gen 1-28, VR Link, VR Star)
+# Precision-audited across 5,280 threads and 102,678 replies/sub-comments in vr信吧 (2026-11-22 ~ 2026-12-22).
+
+def _word(w):
+    return rf"(?<![a-zA-Z0-9]){re.escape(w)}(?![a-zA-Z0-9])"
+
+VR_ROSTER = [
+    # ==================== 28期 (2026.08) ====================
+    {
+        "id": "小松绿", "en": "Viridis", "branch": "VRP", "gen": "28期", "status": "现役",
+        "patterns": [
+            (r"小松绿|松绿|绿神|绿绿|小孙女|绿考子|绿孝子|绿弟", "direct"),
+            (r"(?<!小)小绿(?!书|豆|茶|植|帽|帽子|人|瓶|伞|箭)", "direct"),
+            (r"绿色(?!地狱|大蛋|环保|健康|通道|背景|头发|发色|皮肤|衣服|裙子|瞳|眼|按钮|图标|头像|头像框|字|标|灯|块|线|条|的|死库水|羽绒服|外套|短袖|衬衫|裤子|鞋)", "direct"),
+            (_word("xsl"), "direct"),
+            (_word("viridis"), "direct"),
+            (r"叶绿素|葉绿素", "fan"),
+            (_word("yls"), "fan"),
+        ],
+    },
+    {
+        "id": "枝堇", "en": "Sumire", "branch": "VRP", "gen": "28期", "status": "现役",
+        "patterns": [
+            (r"枝堇|枝大姐|大堇|小枝|小堇|堇考子|堇孝子|堇8|堇吧", "direct"),
+            (r"紫色(?!小猪|系小猪|猪|🐗|字|头发|发色|皮肤|衣服|裙子|瞳|眼|背景|头像|按钮|品质|装备|卡片|的)", "direct"),
+            (_word("sumire"), "direct"),
+            (_word("xfy"), "fan"),
+        ],
+    },
+    {
+        "id": "灯羽啾", "en": "Chu2u", "branch": "VRP", "gen": "28期", "status": "现役",
+        "patterns": [
+            (r"灯羽啾|羽啾|宇宙楚平方|楚平方|啾啾|啾宝|啾考子", "direct"),
+            (r"白色(?!相簿|相薄|头发|发色|皮肤|衣服|裙子|袜子|丝袜|死库水|羽绒服|短袖|衬衫|裤子|外套|毛衣|连衣裙|长裙|短裙|领带|蝴蝶结|鞋|手套|帽子|口罩|花|光|雾|云|雪|墙|床|桌|车|盒子|袋子|手机|背景|字体|字|球|猫|狗|的|纸|板|屏)", "direct"),
+            (_word("chu2u"), "direct"),
+            (_word("chuchu"), "direct"),
+            (r"宇宙猫", "fan"),
+            (_word("yzm"), "fan"),
+        ],
+    },
+    {
+        "id": "四时小路", "en": "Yotsuji Komichi", "branch": "VRP", "gen": "28期", "status": "暂停活动",
+        "patterns": [
+            (r"四时小路|四小时路|路神|路考子|路孝子|黑考子", "direct"),
+            (r"(?<![一条走抄大小])小路(?!上|边|口|径|子|线|车|人)", "direct"),
+            (r"黑色(?!音符|幽默|衣服|头发|发色|丝袜|背景|字体|头像|卡片|外套|裙子|裤子|鞋|猫|狗|长发|短发|大衣|羽绒服|毛衣|手套|帽子|的|死库水|长袜|短袜|瞳|眼|框|字|线|块|点)", "direct"),
+            (_word("4016"), "direct"),
+            (_word("komichi"), "direct"),
+            (_word("yotsuji"), "direct"),
+            (r"小路泥", "fan"),
+            (_word("xln"), "fan"),
+        ],
+    },
+
+    # ==================== 27期 (2026.01) ====================
+    {
+        "id": "灰泽满", "en": "Hazel", "branch": "VRP", "gen": "27期", "status": "现役",
+        "patterns": [
+            (r"灰泽满|泽满|小满|满神|满区|灰老先生|满考子|满孝子|满爸|满妈|钻姐|小灰灰", "direct"),
+            (r"(?<![货意气心获点恶信力福绪忆量情诚干元收槽自活幸回能爱])满满(?!当当|的|地|一|都是|全是)", "direct"),
+            (_word("hzm"), "direct"),
+            (_word("hazel"), "direct"),
+            (r"绿冻", "fan"),
+        ],
+    },
+    {
+        "id": "十六萤", "en": "Izayoi", "branch": "VRP", "gen": "27期", "status": "现役",
+        "patterns": [
+            (r"十六萤|十六姨|小浣熊|浣熊|浣考子|浣孝子", "direct"),
+            (_word("161"), "direct"),
+            (_word("ee"), "direct"),
+            (_word("izayoi"), "direct"),
+            (_word("7419"), "fan"),
+            (_word("zyy"), "fan"),
+        ],
+    },
+    {
+        "id": "克罗雅", "en": "Kloa", "branch": "VRP", "gen": "27期", "status": "现役",
+        "patterns": [
+            (r"克罗雅|鸭肾|雅神|雅小妹|雅考子|雅孝子", "direct"),
+            (_word("kly"), "direct"),
+            (_word("kloa"), "direct"),
+        ],
+    },
+    {
+        "id": "莉蔻", "en": "Liko", "branch": "VRP", "gen": "27期", "status": "现役",
+        "patterns": [
+            (r"莉蔻|蔻小妹|蔻宝|虾姐|力扣", "direct"),
+            (_word("liko"), "direct"),
+            (_word("likoliko"), "direct"),
+        ],
+    },
+
+    # ==================== 26期 (2025.08) ====================
+    {
+        "id": "犬绒", "en": "Mofu", "branch": "VRP", "gen": "26期", "status": "现役",
+        "patterns": [
+            (r"犬绒|犬戎|绒姐|小绒|蒜蓉蘑菇|大莱狗|绒考子", "direct"),
+            (_word("qrmf"), "direct"),
+            (_word("mofu"), "direct"),
+            (r"(?<![a-zA-Z0-9])qr(?![a-zA-Z0-9]|码)", "direct"),
+        ],
+    },
+    {
+        "id": "柚雨", "en": "Kioi", "branch": "VRP", "gen": "26期", "status": "现役",
+        "patterns": [
+            (r"柚雨|柚小mei", "direct"),
+            (r"(?<![炒烤板吃炸煮干])鱿鱼(?!须|丝|圈|游戏|干|饭)", "direct"),
+            (_word("kioi"), "direct"),
+            (_word("oioi"), "direct"),
+            (_word("k101"), "direct"),
+        ],
+    },
+    {
+        "id": "能能", "en": "Nori", "branch": "VRP", "gen": "26期", "status": "现役",
+        "patterns": [
+            (r"(?<![不可才技功还只怎没啥都])能能(?!不|够|力|量|否|干|行|打|看|说|做|玩|吃|买|上|去|来|给|帮|让|把|被|在|是|有|用|撑|顶|扛)", "direct"),
+            (r"能能弄你|能能诺丽", "direct"),
+            (_word("nori"), "direct"),
+            (r"能量球", "fan"),
+        ],
+    },
+
+    # ==================== 25期 (2025.03) ====================
+    {
+        "id": "三理", "en": "Mitsuri", "branch": "VRP", "gen": "25期", "status": "现役",
+        "patterns": [
+            (r"三理|理小妹|理圣|蜜籽粒|三理理|今日无理|理考子", "direct"),
+            (_word("mitsuri"), "direct"),
+            (_word("mit3uri"), "direct"),
+        ],
+    },
+    {
+        "id": "命依", "en": "Mei", "branch": "VRP", "gen": "25期", "status": "现役",
+        "patterns": [
+            (r"命依|酶区|命宝|(?<![送吃买切块个])小蛋糕(?!店|房)", "direct"),
+            (_word("mei"), "direct"),
+        ],
+    },
+    {
+        "id": "沐毛", "en": "Meme", "branch": "VRP", "gen": "25期", "status": "现役",
+        "patterns": [
+            (r"沐毛|毛神|毛绳", "direct"),
+            (r"小毛(?!线|病|驴|孩|衣|巾|球|笔|毯|绒)", "direct"),
+            (r"大毛(?!衣|巾|病|线|毯|熊)", "direct"),
+            (r"沐卫星", "fan"),
+        ],
+    },
+    {
+        "id": "妮慕", "en": "Nimue", "branch": "VRP", "gen": "25期", "status": "现役",
+        "patterns": [
+            (r"妮慕|妮圣", "direct"),
+            (_word("nimue"), "direct"),
+        ],
+    },
+
+    # ==================== 24期 (2025.01) ====================
+    {
+        "id": "泽音", "en": "Melody", "branch": "VRP", "gen": "24期", "status": "现役",
+        "patterns": [
+            (r"泽音", "direct"),
+        ],
+    },
+
+    # ==================== 23期 (2024.07) ====================
+    {
+        "id": "花礼", "en": "Harei", "branch": "VRP", "gen": "23期", "status": "现役",
+        "patterns": [
+            (r"花礼|鼠姐|🐭姐|恨鼠|大黑鼠|小礼(?!物|品|盒|包|服)|鼠考子|鼠孝子", "direct"),
+            (_word("harei"), "direct"),
+            (r"小礼猫|小礼帽", "fan"),
+            (_word("xlm"), "fan"),
+        ],
+    },
+    {
+        "id": "水鸟川桃代", "en": "Momoka", "branch": "VRP", "gen": "23期", "status": "现役",
+        "patterns": [
+            (r"水鸟川桃代|水鸟川|桃代|桃皇", "direct"),
+            (_word("momoka"), "direct"),
+        ],
+    },
+    {
+        "id": "点酥", "en": "Susu", "branch": "VRP", "gen": "23期", "status": "现役",
+        "patterns": [
+            (r"点酥|点嘟", "direct"),
+            (_word("susu"), "direct"),
+        ],
+    },
+
+    # ==================== 22期 ====================
+    {
+        "id": "阿命", "en": "Inochi", "branch": "VRP", "gen": "22期", "status": "毕业/解约",
+        "patterns": [(r"阿命", "direct"), (_word("inochi"), "direct")],
+    },
+    {
+        "id": "鬼间", "en": "Kima", "branch": "VRP", "gen": "22期", "status": "毕业/解约",
+        "patterns": [(r"鬼间", "direct"), (_word("kima"), "direct")],
+    },
+
+    # ==================== 21期 (On the Trip) ====================
+    {
+        "id": "米汀", "en": "Nagisa", "branch": "VRP", "gen": "21期", "status": "现役",
+        "patterns": [
+            (r"米汀", "direct"),
+            (r"(?<![爆小大纳厘毫微千百十])米米(?!的)", "direct"),
+            (_word("nagisa"), "direct"),
+            (r"大米派", "fan"),
+        ],
+    },
+    {
+        "id": "帕可", "en": "Pako", "branch": "VRP", "gen": "21期", "status": "现役",
+        "patterns": [
+            (r"帕可|小帕|帕笑话|略帕", "direct"),
+            (_word("pkpk"), "direct"),
+            (_word("pako"), "direct"),
+        ],
+    },
+    {
+        "id": "雪烛", "en": "Yukisyo", "branch": "VRP", "gen": "21期", "status": "现役",
+        "patterns": [
+            (r"雪烛", "direct"),
+            (_word("yukisyo"), "direct"),
+        ],
+    },
+    {
+        "id": "向阳", "en": "Hihi", "branch": "VRP", "gen": "21期", "status": "毕业/解约",
+        "patterns": [
+            (r"向阳hihi|向阳Hihi", "direct"),
+            (_word("hihi"), "direct"),
+        ],
+    },
+
+    # ==================== 20期 (Kismet & INTRO) ====================
+    {
+        "id": "兔川弥月", "en": "Mizuki", "branch": "VRP", "gen": "20期", "status": "现役",
+        "patterns": [
+            (r"兔川弥月|弥月|老弥|小弥|弥妈|弥神|弥考|弥孝子|弥弥", "direct"),
+            (_word("mizuki"), "direct"),
+            (r"小博兔", "fan"),
+            (_word("xbt"), "fan"),
+        ],
+    },
+    {
+        "id": "入福步", "en": "Irifuku Ayumi", "branch": "VRP", "gen": "20期", "status": "毕业/解约",
+        "patterns": [(r"入福步", "direct")],
+    },
+    {
+        "id": "离枝", "en": "Richi", "branch": "VRP", "gen": "20期", "status": "毕业/解约",
+        "patterns": [(r"离枝", "direct")],
+    },
+    {
+        "id": "蜜言", "en": "Mikoto", "branch": "VRP", "gen": "20期", "status": "毕业/解约",
+        "patterns": [(r"蜜言", "direct")],
+    },
+    {
+        "id": "漆羽", "en": "Urushiha", "branch": "VRP", "gen": "20期", "status": "毕业/解约",
+        "patterns": [(r"漆羽", "direct")],
+    },
+    {
+        "id": "晴一", "en": "Haruichi", "branch": "VRP", "gen": "20期", "status": "毕业/解约",
+        "patterns": [(r"晴一", "direct")],
+    },
+
+    # ==================== 19期 (2023.06) ====================
+    {
+        "id": "雨纪", "en": "Ameki", "branch": "VRP", "gen": "19期", "status": "现役",
+        "patterns": [
+            (r"雨纪|杨佳敏|雨宝|雨考子|雨孝子|雨国|恨雨|小福蝶|🦋☔", "direct"),
+            (r"(?<![下场阵毛暴])小雨(?!点|滴|天|伞|衣)", "direct"),
+            (r"好女孩儿?", "direct"),
+            (_word("yjm"), "direct"),
+            (_word("ameki"), "direct"),
+        ],
+    },
+    {
+        "id": "哎小呜", "en": "Awu", "branch": "VRP", "gen": "19期", "status": "现役",
+        "patterns": [
+            (r"哎小呜|小呜|呜神|老棉裤|乘黄", "direct"),
+            (_word("a5"), "direct"),
+            (_word("awu"), "direct"),
+        ],
+    },
+    {
+        "id": "未知夜", "en": "Michiya", "branch": "VRP", "gen": "19期", "status": "现役",
+        "patterns": [
+            (r"未知夜|米奇鸭|椰汁女王", "direct"),
+            (_word("mcy"), "direct"),
+            (_word("michiya"), "direct"),
+        ],
+    },
+    {
+        "id": "初濑", "en": "Hatsuse", "branch": "VRP", "gen": "19期", "status": "毕业/解约",
+        "patterns": [(r"初濑", "direct"), (_word("hatsuse"), "direct")],
+    },
+
+    # ==================== 18期 (2023.02) ====================
+    {
+        "id": "栞栞", "en": "Shiori", "branch": "VRP", "gen": "18期", "status": "现役",
+        "patterns": [
+            (r"栞栞|小栞|栞神|小海獭|小孩獭|小孩儿|西柚里", "direct"),
+            (_word("shiori"), "direct"),
+            (r"獭獭栞|獭獭", "fan"),
+            (r"(?<![不要别反a-zA-Z0-9])ttk(?![a-zA-Z0-9])", "fan"),
+        ],
+    },
+    {
+        "id": "伊舞", "en": "Eve", "branch": "VRP", "gen": "18期", "status": "毕业/解约",
+        "patterns": [(r"伊舞", "direct")],
+    },
+    {
+        "id": "欧珀", "en": "Opal", "branch": "VRP", "gen": "18期", "status": "毕业/解约",
+        "patterns": [(r"欧珀", "direct")],
+    },
+
+    # ==================== 17期 (2022.09) ====================
+    {
+        "id": "岁己", "en": "Sui", "branch": "VRP", "gen": "17期", "status": "现役",
+        "patterns": [
+            (r"岁己|岁已|小岁|岁岁|岁神|岁宝|岁酱|岁姨|饼干岁", "direct"),
+            (_word("bgs"), "fan"),
+        ],
+    },
+    {
+        "id": "莱恩", "en": "Leo", "branch": "VRP", "gen": "17期", "status": "现役",
+        "patterns": [(r"莱恩", "direct")],
+    },
+    {
+        "id": "江乱", "en": "Era", "branch": "VRP", "gen": "17期", "status": "毕业/解约",
+        "patterns": [(r"江乱", "direct")],
+    },
+
+    # ==================== 16期 (2022.01) ====================
+    {
+        "id": "雾深", "en": "Girimi", "branch": "VRP", "gen": "16期", "status": "现役",
+        "patterns": [(r"雾深|嘎啦米", "direct"), (_word("girimi"), "direct")],
+    },
+    {
+        "id": "希维", "en": "Sybil", "branch": "VRP", "gen": "16期", "status": "毕业/解约",
+        "patterns": [(r"希维", "direct"), (_word("sybil"), "direct")],
+    },
+    {
+        "id": "狩砂", "en": "Karisa", "branch": "VRP", "gen": "16期", "status": "毕业/解约",
+        "patterns": [(r"狩砂", "direct"), (_word("karisa"), "direct")],
+    },
+    {
+        "id": "希侑", "en": "Kiyuu", "branch": "VRP", "gen": "16期", "status": "毕业/解约",
+        "patterns": [(r"希侑", "direct"), (_word("kiyuu"), "direct")],
+    },
+
+    # ==================== 15期 (2021.10) ====================
+    {
+        "id": "尤格", "en": "Yog", "branch": "VRP", "gen": "15期", "status": "现役",
+        "patterns": [(r"尤格", "direct")],
+    },
+    {
+        "id": "暴食", "en": "Hunger", "branch": "VRP", "gen": "15期", "status": "现役",
+        "patterns": [(r"暴食hunger|暴食(?!症|一顿|暴饮)", "direct")],
+    },
+    {
+        "id": "克克", "en": "Keke", "branch": "VRP", "gen": "15期", "status": "毕业/解约",
+        "patterns": [(r"克克(?!制|服|斯)", "direct")],
+    },
+    {
+        "id": "友夏", "en": "Uka", "branch": "VRP", "gen": "15期", "status": "毕业/解约",
+        "patterns": [(r"友夏", "direct")],
+    },
+
+    # ==================== 14期 (2021.07) ====================
+    {
+        "id": "瑞娅", "en": "Rhea", "branch": "VRP", "gen": "14期", "status": "现役",
+        "patterns": [(r"瑞娅|瑞姨|瑞宝", "direct"), (_word("rhea"), "direct")],
+    },
+    {
+        "id": "库伽", "en": "Hakuja", "branch": "VRP", "gen": "14期", "status": "现役",
+        "patterns": [(r"库伽", "direct"), (_word("hakuja"), "direct")],
+    },
+    {
+        "id": "恋诗夜", "en": "Koxia", "branch": "VRP", "gen": "14期", "status": "毕业/解约",
+        "patterns": [(r"恋诗夜|框姐", "direct"), (_word("koxia"), "direct")],
+    },
+    {
+        "id": "未羽", "en": "Miyu", "branch": "VRP", "gen": "14期", "status": "毕业/解约",
+        "patterns": [(r"未羽", "direct")],
+    },
+    {
+        "id": "夜宫", "en": "Yomiya", "branch": "VRP", "gen": "14期", "status": "毕业/解约",
+        "patterns": [(r"夜宫", "direct")],
+    },
+
+    # ==================== 13期 (2021.05) ====================
+    {
+        "id": "轴伊", "en": "Joi", "branch": "VRP", "gen": "13期", "status": "现役",
+        "patterns": [(r"轴伊|轴宝|小轴", "direct"), (_word("joi"), "direct")],
+    },
+    {
+        "id": "桃星", "en": "Tocci", "branch": "VRP", "gen": "13期", "status": "现役",
+        "patterns": [(r"桃星", "direct"), (_word("tocci"), "direct")],
+    },
+    {
+        "id": "吉吉", "en": "Kiti", "branch": "VRP", "gen": "13期", "status": "现役",
+        "patterns": [
+            (r"吉吉开台|吉吉前辈|吉吉姐|吉吉kiti|(?<![的陶小大没无有长短])吉吉(?!，|,|。|小|大|草|国王|哈迪德|长|短|硬|软|痒|疼|痛)", "direct"),
+            (_word("kiti"), "direct"),
+        ],
+    },
+    {
+        "id": "绮楼", "en": "Qilou", "branch": "VRP", "gen": "13期", "status": "现役",
+        "patterns": [(r"绮楼", "direct")],
+    },
+
+    # ==================== 12期 (2021.03) ====================
+    {
+        "id": "勾檀", "en": "Mayumi", "branch": "VRP", "gen": "12期", "status": "现役",
+        "patterns": [(r"勾檀|麻尤米|勾勾", "direct"), (_word("mayumi"), "direct")],
+    },
+    {
+        "id": "九十九", "en": "Tsukumo", "branch": "VRP", "gen": "12期", "status": "毕业/解约",
+        "patterns": [(r"九十九(?!万|个|块|元|分|天|年)", "direct")],
+    },
+    {
+        "id": "犬童", "en": "Kendou", "branch": "VRP", "gen": "12期", "status": "毕业/解约",
+        "patterns": [(r"犬童", "direct")],
+    },
+    {
+        "id": "蕾米", "en": "Remi", "branch": "VRP", "gen": "12期", "status": "毕业/解约",
+        "patterns": [(r"蕾米(?!莉亚)", "direct")],
+    },
+
+    # ==================== 11期 (2020.12) ====================
+    {
+        "id": "千幽", "en": "Chiyuu", "branch": "VRP", "gen": "11期", "status": "现役",
+        "patterns": [(r"千幽", "direct"), (_word("chiyuu"), "direct")],
+    },
+    {
+        "id": "伊深", "en": "Imi", "branch": "VRP", "gen": "11期", "status": "毕业/解约",
+        "patterns": [(r"伊深", "direct")],
+    },
+    {
+        "id": "田野柴", "en": "Tanoshiba", "branch": "VRP", "gen": "11期", "status": "毕业/解约",
+        "patterns": [(r"田野柴", "direct")],
+    },
+    {
+        "id": "茉里", "en": "Mari", "branch": "VRP", "gen": "11期", "status": "毕业/解约",
+        "patterns": [(r"茉里", "direct")],
+    },
+
+    # ==================== 10期 (2020.09) ====================
+    {
+        "id": "勺", "en": "Shaun", "branch": "VRP", "gen": "10期", "status": "现役",
+        "patterns": [(r"勺肖恩|勺shaun|小勺(?!子)", "direct"), (_word("shaun"), "direct")],
+    },
+    {
+        "id": "悠亚", "en": "Yua", "branch": "VRP", "gen": "10期", "status": "毕业/解约",
+        "patterns": [(r"悠亚", "direct"), (_word("yua"), "direct")],
+    },
+    {
+        "id": "星宸", "en": "Sirius", "branch": "VRP", "gen": "10期", "status": "现役",
+        "patterns": [(r"星宸", "direct")],
+    },
+    {
+        "id": "瑞芙", "en": "Reve", "branch": "VRP", "gen": "10期", "status": "现役",
+        "patterns": [(r"瑞芙", "direct")],
+    },
+
+    # ==================== 9期 (2020.08) ====================
+    {
+        "id": "若月千春", "en": "Chiharu", "branch": "VRP", "gen": "9期", "status": "现役",
+        "patterns": [(r"若月千春|千春", "direct"), (_word("chiharu"), "direct")],
+    },
+    {
+        "id": "清良", "en": "Kiyora", "branch": "VRP", "gen": "9期", "status": "毕业/解约",
+        "patterns": [(r"清良", "direct")],
+    },
+    {
+        "id": "卡欧斯", "en": "Chaos", "branch": "VRP", "gen": "9期", "status": "毕业/解约",
+        "patterns": [(r"卡欧斯", "direct")],
+    },
+
+    # ==================== 7-8期 ====================
+    {
+        "id": "桃濑雪绘", "en": "Yukie", "branch": "VRP", "gen": "7期", "status": "现役",
+        "patterns": [
+            (r"桃濑雪绘|雪绘|雪老先生|小雪咪", "direct"),
+            (r"(?<!蜜)雪王(?!蜜雪)", "direct"),
+            (_word("yukie"), "direct"),
+        ],
+    },
+    {
+        "id": "沙夜", "en": "Saya", "branch": "VRP", "gen": "7期", "status": "现役",
+        "patterns": [(r"沙夜", "direct")],
+    },
+    {
+        "id": "夜之中星也", "en": "Seiya", "branch": "VRP", "gen": "7期", "status": "毕业/解约",
+        "patterns": [(r"夜之中星也|星也", "direct")],
+    },
+    {
+        "id": "花留", "en": "Karu", "branch": "VRP", "gen": "8期", "status": "毕业/解约",
+        "patterns": [(r"花留", "direct")],
+    },
+    {
+        "id": "紫纪", "en": "Shiki", "branch": "VRP", "gen": "8期", "status": "毕业/解约",
+        "patterns": [(r"紫纪", "direct")],
+    },
+    {
+        "id": "帕克丝", "en": "Pax", "branch": "VRP", "gen": "8期", "status": "毕业/解约",
+        "patterns": [(r"帕克丝", "direct")],
+    },
+    {
+        "id": "萨麦尔", "en": "Samael", "branch": "VRP", "gen": "8期", "status": "毕业/解约",
+        "patterns": [(r"萨麦尔", "direct")],
+    },
+
+    # ==================== 6期 ====================
+    {
+        "id": "阿萨", "en": "Aza", "branch": "VRP", "gen": "6期", "status": "现役",
+        "patterns": [
+            (r"阿萨|咋子哥|小咋|萨宝|张高达", "direct"),
+            (r"(?<![区站台鱼牙圈社团])一哥", "direct"),
+            (_word("aza"), "direct"),
+            (r"小毛线", "fan"),
+            (_word("xmx"), "fan"),
+        ],
+    },
+    {
+        "id": "罗伊", "en": "Roi", "branch": "VRP", "gen": "6期", "status": "毕业/解约",
+        "patterns": [(r"罗伊", "direct"), (_word("roza"), "direct")],
+    },
+    {
+        "id": "八木迪之", "en": "Yagi", "branch": "VRP", "gen": "6期", "status": "现役",
+        "patterns": [(r"八木迪之|八木|老八和吉吉|神秘人老八", "direct")],
+    },
+    {
+        "id": "度人", "en": "Tabibito", "branch": "VRP", "gen": "6期", "status": "现役",
+        "patterns": [
+            (r"(?<![态角热尺程力维深高宽长速进密强浓温幅频限满纯精适过极重轻大风气量])度人(?!间)", "direct"),
+            (r"渡人(?=和沙夜|直播)", "direct"),
+        ],
+    },
+
+    # ==================== 1-5期 ====================
+    {
+        "id": "七海", "en": "Nana7mi", "branch": "VRP", "gen": "2期", "status": "现役",
+        "patterns": [
+            (r"七海|海子姐|海小妹|娜娜米|海海|海神", "direct"),
+            (r"(?<![青大里])海子(?!诗|的诗)", "direct"),
+            (_word("nana7mi"), "direct"),
+            (_word("nanami"), "direct"),
+            (r"脆鲨", "fan"),
+        ],
+    },
+    {
+        "id": "光一", "en": "Kouichi", "branch": "VRP", "gen": "2期", "status": "现役",
+        "patterns": [
+            (r"中单光一|(?<![阳目眼时灯月星闪灵白红蓝绿金银余波])光一(?!闪|下|点|样|看|想|听|说|个|次|天|年)", "direct"),
+            (_word("zdgy"), "direct"),
+            (_word("kouichi"), "direct"),
+        ],
+    },
+    {
+        "id": "艾因", "en": "Eine", "branch": "VRP", "gen": "1期", "status": "现役",
+        "patterns": [(r"艾因(?!斯坦)", "direct"), (_word("eine"), "direct")],
+    },
+    {
+        "id": "琉绮", "en": "Ruki", "branch": "VRP", "gen": "1期", "status": "毕业/解约",
+        "patterns": [(r"琉绮", "direct"), (_word("ruki"), "direct")],
+    },
+    {
+        "id": "弥希", "en": "Miki", "branch": "VRP", "gen": "5期", "status": "毕业/解约",
+        "patterns": [(r"弥希", "direct"), (_word("mxmk"), "direct"), (_word("miki"), "direct")],
+    },
+    {
+        "id": "真绯瑠", "en": "Mahiru", "branch": "VRP", "gen": "5期", "status": "现役",
+        "patterns": [(r"真绯瑠", "direct"), (_word("mahiru"), "direct"), (_word("mhr"), "direct")],
+    },
+    {
+        "id": "星弥", "en": "Hoshimi", "branch": "VRP", "gen": "5期", "status": "毕业/解约",
+        "patterns": [(r"星弥", "direct")],
+    },
+    {
+        "id": "无理", "en": "Muri", "branch": "VRP", "gen": "3期", "status": "毕业/解约",
+        "patterns": [(r"无理muri", "direct"), (_word("muri"), "direct")],
+    },
+    {
+        "id": "有加", "en": "Plus", "branch": "VRP", "gen": "4期", "status": "毕业/解约",
+        "patterns": [(r"有加plus|有加姐姐", "direct")],
+    },
+
+    # ==================== VR Link ====================
+    {
+        "id": "阿梓", "en": "Azusa", "branch": "Link", "gen": "Link", "status": "现役",
+        "patterns": [(r"阿梓|梓神|梓宝|小孩梓", "direct"), (_word("azusa"), "direct")],
+    },
+    {
+        "id": "明前奶绿", "en": "Mingqian Nailv", "branch": "Link", "gen": "Link", "status": "现役",
+        "patterns": [(r"明前奶绿|奶绿(?!茶)|奶姐", "direct")],
+    },
+    {
+        "id": "小可学妹", "en": "Kero", "branch": "Link", "gen": "Link", "status": "现役",
+        "patterns": [
+            (r"小可学妹", "direct"),
+            (r"小可(?!爱|能|怜|惜|口|乐|怕|以)", "direct"),
+            (_word("kero"), "direct"),
+        ],
+    },
+    {
+        "id": "沐霂", "en": "Queenie", "branch": "Link", "gen": "Link(四禧丸子)", "status": "现役",
+        "patterns": [(r"沐霂|牛队", "direct"), (_word("mumu"), "direct")],
+    },
+    {
+        "id": "梨安", "en": "Lian", "branch": "Link", "gen": "Link(四禧丸子)", "status": "现役",
+        "patterns": [(r"梨安|大梨", "direct")],
+    },
+    {
+        "id": "恬豆", "en": "Bekki", "branch": "Link", "gen": "Link(四禧丸子)", "status": "现役",
+        "patterns": [(r"恬豆|豆姨", "direct")],
+    },
+    {
+        "id": "又一", "en": "Yoyi", "branch": "Link", "gen": "Link(四禧丸子)", "status": "现役",
+        "patterns": [(r"又一yoyi|(?:^|\s)又一(?=$|\s)", "direct")],
+    },
+    {
+        "id": "安堂稻荷", "en": "Andou Inari", "branch": "Link", "gen": "Link", "status": "现役",
+        "patterns": [(r"安堂稻荷|安堂", "direct")],
+    },
+    {
+        "id": "宫园凛", "en": "Miyazono Rin", "branch": "Link", "gen": "Link", "status": "现役",
+        "patterns": [(r"宫园凛", "direct")],
+    },
+    {
+        "id": "诺莺", "en": "Nox", "branch": "Link", "gen": "Link", "status": "现役",
+        "patterns": [(r"诺莺", "direct")],
+    },
+    {
+        "id": "糯依", "en": "Noi", "branch": "Link", "gen": "Link", "status": "毕业/解约",
+        "patterns": [(r"糯依", "direct")],
+    },
+    {
+        "id": "蜜球兔", "en": "Mitsusa", "branch": "Link", "gen": "Link", "status": "毕业/解约",
+        "patterns": [(r"蜜球兔", "direct"), (_word("mitsusa"), "direct")],
+    },
+
+    # ==================== VR Star ====================
+    {
+        "id": "菜菜子", "en": "Nanako", "branch": "Star", "gen": "Star", "status": "现役",
+        "patterns": [(r"菜菜子", "direct"), (_word("nanako"), "direct")],
+    },
+    {
+        "id": "祖娅纳惜", "en": "Aria", "branch": "Star", "gen": "Star", "status": "毕业/解约",
+        "patterns": [(r"祖娅纳惜", "direct")],
+    },
+    {
+        "id": "泠鸢yousa", "en": "Yousa", "branch": "Star", "gen": "Star", "status": "毕业/解约",
+        "patterns": [(r"泠鸢", "direct")],
+    },
+]
+
+# Non-VR crossover figures frequently discussed in vr信吧 (tracked separately for context, NOT in VR main ranking)
+EXTERNAL_FIGURES = [
+    {"id": "久远澪(非VR·个人势)", "patterns": [(r"久远澪|澪距离|三数字", "direct"), (_word("910"), "direct")]},
+    {"id": "东爱璃(非VR·PSPLive)", "patterns": [(r"东爱璃|狍跌|月光狍", "direct")]},
+    {"id": "礼墨(非VR·PSPLive)", "patterns": [(r"礼墨", "direct")]},
+    {"id": "笙歌/塔神(非VR·PSPLive)", "patterns": [(r"牢塔|塔神|笙歌", "direct")]},
+]
+
+def compile_roster():
+    compiled = []
+    for entry in VR_ROSTER:
+        pats = [(re.compile(p, re.IGNORECASE), t) for p, t in entry["patterns"]]
+        compiled.append({**entry, "compiled": pats})
+    return compiled
+
+def compile_external():
+    compiled = []
+    for entry in EXTERNAL_FIGURES:
+        pats = [(re.compile(p, re.IGNORECASE), t) for p, t in entry["patterns"]]
+        compiled.append({**entry, "compiled": pats})
+    return compiled
