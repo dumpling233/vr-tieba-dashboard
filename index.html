@@ -274,7 +274,31 @@
     input[type="text"] { width: 200px; }
     input[type="text"]:focus, select:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
 
-    .detail-sticky { position: sticky; top: 14px; }
+    .detail-sticky {
+      position: sticky;
+      top: 14px;
+      max-height: calc(100vh - 28px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+      padding: 0 !important;
+    }
+    .detail-sticky::-webkit-scrollbar { width: 6px; }
+    .detail-sticky::-webkit-scrollbar-track { background: transparent; }
+    .detail-sticky::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+    .detail-sticky::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+    .detail-head-sticky {
+      position: sticky;
+      top: 0;
+      z-index: 12;
+      background: var(--card);
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .detail-body-pad { padding: 12px 16px 18px; }
+    .sheet-body .detail-head-sticky { position: static; padding: 0 0 10px; box-shadow: none; }
+    .sheet-body .detail-body-pad { padding: 10px 0 6px; }
     .sub-box { padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border-soft); }
     .fan-row {
       padding: 7px 9px;
@@ -933,8 +957,8 @@
             <div id="rank-card-wall" class="card-wall-grid hidden"></div>
           </div>
 
-          <aside class="card card-pad detail-sticky">
-            <div id="detail-content" class="stack-md"></div>
+          <aside id="streamer-detail-aside" class="card card-pad detail-sticky">
+            <div id="detail-content"></div>
           </aside>
         </section>
       </main>
@@ -1054,8 +1078,8 @@
             </div>
           </div>
 
-          <aside class="card card-pad detail-sticky">
-            <div id="user-detail-content" class="stack-md"></div>
+          <aside id="user-detail-aside" class="card card-pad detail-sticky">
+            <div id="user-detail-content"></div>
           </aside>
         </section>
       </main>
@@ -1393,10 +1417,10 @@
     </div>
   </div>
 
-  <script src="./js/core.js?v=7" defer></script>
-  <script src="./js/arena.js?v=7" defer></script>
-  <script src="./js/battle.js?v=7" defer></script>
-  <script src="./js/visuals.js?v=7" defer></script>
-  <script src="./js/png.js?v=7" defer></script>
+  <script src="./js/core.js?v=8" defer></script>
+  <script src="./js/arena.js?v=8" defer></script>
+  <script src="./js/battle.js?v=8" defer></script>
+  <script src="./js/visuals.js?v=8" defer></script>
+  <script src="./js/png.js?v=8" defer></script>
 </body>
 </html>

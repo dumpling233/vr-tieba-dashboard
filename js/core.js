@@ -922,63 +922,67 @@ window.VRApp = (function () {
       : `<span class="xs muted">无显著共现</span>`;
 
     const detailHtml = `
-      <div class="between" style="align-items:flex-start;padding-bottom:10px;border-bottom:1px solid var(--border-soft);">
-        <div style="min-width:0;">
-          <div class="row" style="gap:6px;">
-            <strong style="font-size:18px;">${esc(r.id)}</strong>
-            <span class="xs muted">${esc(r.en)}</span>
+      <div class="detail-head-sticky">
+        <div class="between" style="align-items:flex-start;">
+          <div style="min-width:0;">
+            <div class="row" style="gap:6px;">
+              <strong style="font-size:18px;">${esc(r.id)}</strong>
+              <span class="xs muted">${esc(r.en)}</span>
+            </div>
+            <div class="xs muted" style="margin-top:2px;">${esc(r.gen)} · ${esc(r.st)} · ${esc(r.pat)}</div>
+            <div class="row" style="gap:6px;margin-top:8px;">
+              <button class="btn btn-sm streamer-pk-btn">⚔️ 去斗虫</button>
+              <button class="btn btn-sm streamer-png-btn">📤 导出主播卡</button>
+            </div>
           </div>
-          <div class="xs muted" style="margin-top:2px;">${esc(r.gen)} · ${esc(r.st)} · ${esc(r.pat)}</div>
-          <div class="row" style="gap:6px;margin-top:8px;">
-            <button class="btn btn-sm streamer-pk-btn">⚔️ 去斗虫</button>
-            <button class="btn btn-sm streamer-png-btn">📤 导出主播卡</button>
+          <div style="text-align:right;flex-shrink:0;">
+            <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(r.dyn)}">${r.dyn.toFixed(2)}</div>
+            <div class="xs muted">当前 #${r.dynRk}（朴素 #${r.rn}）</div>
           </div>
         </div>
-        <div style="text-align:right;flex-shrink:0;">
-          <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(r.dyn)}">${r.dyn.toFixed(2)}</div>
-          <div class="xs muted">当前 #${r.dynRk}（朴素 #${r.rn}）</div>
+      </div>
+
+      <div class="detail-body-pad stack-md">
+        <div class="mini-grid" style="text-align:center;">
+          <div class="sub-box"><div class="xs muted">头号作者占比</div><div class="mono" style="font-weight:700;margin-top:2px;color:${r.topA >= 25 ? 'var(--warning)' : 'var(--fg)'}">${r.topA}%</div></div>
+          <div class="sub-box"><div class="xs muted">峰值单日</div><div class="mono" style="font-weight:700;margin-top:2px;">${r.pkDay} (${r.pkPct}%)</div></div>
+          <div class="sub-box"><div class="xs muted">活跃天数</div><div class="mono" style="font-weight:700;margin-top:2px;">${r.days}/30天</div></div>
         </div>
-      </div>
 
-      <div class="mini-grid" style="text-align:center;">
-        <div class="sub-box"><div class="xs muted">头号作者占比</div><div class="mono" style="font-weight:700;margin-top:2px;color:${r.topA >= 25 ? 'var(--warning)' : 'var(--fg)'}">${r.topA}%</div></div>
-        <div class="sub-box"><div class="xs muted">峰值单日</div><div class="mono" style="font-weight:700;margin-top:2px;">${r.pkDay} (${r.pkPct}%)</div></div>
-        <div class="sub-box"><div class="xs muted">活跃天数</div><div class="mono" style="font-weight:700;margin-top:2px;">${r.days}/30天</div></div>
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">五维分项雷达图（0–100）</span><span class="muted">悬浮节点看权重</span></div>
+          ${radarHtml}
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">五维分项雷达图（0–100）</span><span class="muted">悬浮节点看权重</span></div>
-        ${radarHtml}
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">最热衷发言吧友 TOP ${fans.length}</span><span class="muted">按亲和热衷分排序</span></div>
+          <div class="stack-sm">${fansHtml}</div>
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">最热衷发言吧友 TOP ${fans.length}</span><span class="muted">按亲和热衷分排序</span></div>
-        <div class="stack-sm">${fansHtml}</div>
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">讨论来源结构（专帖 vs 合帖 vs 跨帖提及）</span><span class="muted mono">总计 ${(r.op + r.rm).toLocaleString()}</span></div>
+          ${renderCompositionBarHtml([
+            { label: '单主角专帖', val: r.solo, color: 'var(--c1)' },
+            { label: '多主角合帖', val: Math.max(0, r.op - r.solo), color: 'var(--c3)' },
+            { label: '回复提及', val: r.rm, color: 'var(--c2)' },
+          ])}
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">讨论来源结构（专帖 vs 合帖 vs 跨帖提及）</span><span class="muted mono">总计 ${(r.op + r.rm).toLocaleString()}</span></div>
-        ${renderCompositionBarHtml([
-          { label: '单主角专帖', val: r.solo, color: 'var(--c1)' },
-          { label: '多主角合帖', val: Math.max(0, r.op - r.solo), color: 'var(--c3)' },
-          { label: '回复提及', val: r.rm, color: 'var(--c2)' },
-        ])}
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">30 天每日讨论走势与热度日历</span><span class="muted mono">近7日势头 ${r.tr7.toFixed(2)}×</span></div>
+          ${renderSparklineSVG(r.daily, 'var(--c1)')}
+          ${renderCalendarHeatmapHtml(r.daily, '37, 99, 235')}
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">30 天每日讨论走势与热度日历</span><span class="muted mono">近7日势头 ${r.tr7.toFixed(2)}×</span></div>
-        ${renderSparklineSVG(r.daily, 'var(--c1)')}
-        ${renderCalendarHeatmapHtml(r.daily, '37, 99, 235')}
-      </div>
+        <div class="stack-sm">
+          <div class="xs" style="font-weight:600;">同帖/同楼高频共现主播</div>
+          <div class="row">${coHtml}</div>
+        </div>
 
-      <div class="stack-sm">
-        <div class="xs" style="font-weight:600;">同帖/同楼高频共现主播</div>
-        <div class="row">${coHtml}</div>
-      </div>
-
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">近30天代表性高热主帖</span><span class="muted">点击直达贴吧原帖 ↗</span></div>
-        <div class="stack-sm">${hotHtml}</div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">近30天代表性高热主帖</span><span class="muted">点击直达贴吧原帖 ↗</span></div>
+          <div class="stack-sm">${hotHtml}</div>
+        </div>
       </div>
     `;
 
@@ -999,8 +1003,14 @@ window.VRApp = (function () {
       bindHotMoreButtons(container);
     };
 
+    const prevSid = el.dataset.curSid;
     el.innerHTML = detailHtml;
+    el.dataset.curSid = r.id;
     bindEvents(el);
+    if (prevSid !== r.id) {
+      const aside = document.getElementById('streamer-detail-aside');
+      if (aside) aside.scrollTop = 0;
+    }
     if (openSheet) openMobileSheet(`${r.id} · 主播热度详情`, detailHtml, bindEvents);
   }
 
@@ -1239,72 +1249,75 @@ window.VRApp = (function () {
     const medHtml = renderMedianCompareHtml(u);
 
     const userHtml = `
-      <div class="between" style="align-items:flex-start;padding-bottom:12px;border-bottom:1px solid var(--border-soft);">
-        <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap;min-width:0;">
-          ${renderAvatarHtml(u.uid, u.name, 46)}
-          <div style="min-width:0;">
-            <div class="row" style="gap:5px;">
-              <strong style="font-size:16px;word-break:break-all;">${esc(u.name)}</strong>
-              ${u.lvl ? `<span class="badge mono">Lv.${u.lvl}</span>` : ''}
+      <div class="detail-head-sticky stack-sm">
+        <div class="between" style="align-items:flex-start;">
+          <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap;min-width:0;">
+            ${renderAvatarHtml(u.uid, u.name, 44)}
+            <div style="min-width:0;">
+              <div class="row" style="gap:5px;">
+                <strong style="font-size:16px;word-break:break-all;">${esc(u.name)}</strong>
+                ${u.lvl ? `<span class="badge mono">Lv.${u.lvl}</span>` : ''}
+              </div>
+              <div class="row" style="gap:5px;margin-top:3px;">
+                <span class="badge" style="color:${tier.color};background:${tier.bg};font-weight:600;">${tier.icon} ${tier.label}</span>
+                <span class="xs muted">超过 <b class="mono" style="color:var(--fg);">${tier.pctBeat.toFixed(1)}%</b> 吧友</span>
+              </div>
+              <div class="xs muted" style="margin-top:2px;">${esc(u.role)} · ${esc(u.pType)} · <span class="mono">UID:${u.uid}</span></div>
             </div>
-            <div class="row" style="gap:5px;margin-top:4px;">
-              <span class="badge" style="color:${tier.color};background:${tier.bg};font-weight:600;">${tier.icon} ${tier.label}</span>
-              <span class="xs muted">超过 <b class="mono" style="color:var(--fg);">${tier.pctBeat.toFixed(1)}%</b> 吧友</span>
-            </div>
-            <div class="xs muted" style="margin-top:3px;">${esc(u.role)} · ${esc(u.pType)} · <span class="mono">UID:${u.uid}</span></div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(u.dyn)}">${u.dyn.toFixed(2)}</div>
+            <div class="xs muted">UAI #${u.dynRk}（发言 #${u.rn}）</div>
           </div>
         </div>
-        <div style="text-align:right;flex-shrink:0;">
-          <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(u.dyn)}">${u.dyn.toFixed(2)}</div>
-          <div class="xs muted">UAI #${u.dynRk}（发言 #${u.rn}）</div>
+        <div class="row" style="gap:6px;">
+          <button class="btn btn-sm user-pk-btn" style="flex:1;">⚔️ 设为甲虫去斗虫</button>
+          <button class="btn btn-sm user-png-btn" style="flex:1;">📤 导出高清战报图</button>
         </div>
       </div>
 
-      <div class="row" style="gap:6px;">
-        <button class="btn btn-sm user-pk-btn" style="flex:1;">⚔️ 设为甲虫去斗虫</button>
-        <button class="btn btn-sm user-png-btn" style="flex:1;">📤 导出高清战报图</button>
-      </div>
+      <div class="detail-body-pad stack-md">
+        <div class="mini-grid" style="text-align:center;">
+          <div class="sub-box"><div class="xs muted">发帖 / 回帖</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.th} / ${u.fl + u.lz}</div></div>
+          <div class="sub-box"><div class="xs muted">跨帖广度</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.tids} 帖</div></div>
+          <div class="sub-box"><div class="xs muted">获赞 / 活跃天</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.agR.toLocaleString()} / ${u.days}天</div></div>
+        </div>
 
-      <div class="mini-grid" style="text-align:center;">
-        <div class="sub-box"><div class="xs muted">发帖 / 回帖</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.th} / ${u.fl + u.lz}</div></div>
-        <div class="sub-box"><div class="xs muted">跨帖广度</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.tids} 帖</div></div>
-        <div class="sub-box"><div class="xs muted">获赞 / 活跃天</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.agR.toLocaleString()} / ${u.days}天</div></div>
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">主播讨论偏好分布（Top ${prefs.length}）</span><span class="muted">点击主播跳转</span></div>
+          ${renderDonutPrefsSVG(prefs, u.topS, u.topP)}
+          <div class="stack-sm">${prefsHtml}</div>
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">主播讨论偏好分布（Top ${prefs.length}）</span><span class="muted">点击主播跳转</span></div>
-        ${renderDonutPrefsSVG(prefs, u.topS, u.topP)}
-        <div class="stack-sm">${prefsHtml}</div>
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">五维活跃度雷达图（0–100）</span><span class="muted">悬浮节点看权重</span></div>
+          ${uRadarHtml}
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">五维活跃度雷达图（0–100）</span><span class="muted">悬浮节点看权重</span></div>
-        ${uRadarHtml}
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">发言形态构成（发帖 vs 主楼回复 vs 楼中楼）</span><span class="muted mono">总计 ${u.tot.toLocaleString()}</span></div>
+          ${renderCompositionBarHtml([
+            { label: '主题帖', val: u.th, color: 'var(--c1)' },
+            { label: '主楼回复', val: u.fl, color: 'var(--c3)' },
+            { label: '楼中楼', val: u.lz, color: 'var(--c2)' },
+          ])}
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">发言形态构成（发帖 vs 主楼回复 vs 楼中楼）</span><span class="muted mono">总计 ${u.tot.toLocaleString()}</span></div>
-        ${renderCompositionBarHtml([
-          { label: '主题帖', val: u.th, color: 'var(--c1)' },
-          { label: '主楼回复', val: u.fl, color: 'var(--c3)' },
-          { label: '楼中楼', val: u.lz, color: 'var(--c2)' },
-        ])}
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">与全吧活跃中位数对比</span><span class="muted">竖线 = 中位基准</span></div>
+          <div class="sub-box stack-sm">${medHtml}</div>
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">与全吧活跃中位数对比</span><span class="muted">竖线 = 中位基准</span></div>
-        <div class="sub-box stack-sm">${medHtml}</div>
-      </div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">30 天活跃轨迹与出勤热力图</span><span class="muted mono">近7日势头 ${u.tr7.toFixed(2)}×</span></div>
+          ${renderSparklineSVG(u.daily, 'var(--c3)')}
+          ${renderCalendarHeatmapHtml(u.daily, '124, 58, 237')}
+        </div>
 
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">30 天活跃轨迹与出勤热力图</span><span class="muted mono">近7日势头 ${u.tr7.toFixed(2)}×</span></div>
-        ${renderSparklineSVG(u.daily, 'var(--c3)')}
-        ${renderCalendarHeatmapHtml(u.daily, '124, 58, 237')}
-      </div>
-
-      <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">近30天代表性发帖</span><span class="muted">点击直达原帖 ↗</span></div>
-        <div class="stack-sm">${hotHtml}</div>
+        <div class="stack-sm">
+          <div class="between xs"><span style="font-weight:600;">近30天代表性发帖</span><span class="muted">点击直达原帖 ↗</span></div>
+          <div class="stack-sm">${hotHtml}</div>
+        </div>
       </div>
     `;
 
@@ -1319,8 +1332,14 @@ window.VRApp = (function () {
       bindHotMoreButtons(container);
     };
 
+    const prevUid = el.dataset.curUid;
     el.innerHTML = userHtml;
+    el.dataset.curUid = String(u.uid);
     bindUserEvents(el);
+    if (prevUid !== String(u.uid)) {
+      const aside = document.getElementById('user-detail-aside');
+      if (aside) aside.scrollTop = 0;
+    }
     if (openSheet) openMobileSheet(`${u.name} · 吧友活跃画像`, userHtml, bindUserEvents);
   }
 
@@ -1842,6 +1861,34 @@ window.VRApp = (function () {
     document.getElementById('export-hotposts-btn').addEventListener('click', () => {
       if (window.VRPng) window.VRPng.exportHotPosts(getFilteredHotPosts().slice(0, 15), state.hSort);
     });
+
+    // Smart independent desktop scroll for right detail panels:
+    // 1) If panel hasn't docked near top of screen yet, downward wheel smoothly scrolls main page until docked;
+    // 2) Once docked, wheel scrolls inside the detail panel independently;
+    // 3) Hitting panel bottom prevents accidentally dragging the left list; hitting top lets upward wheel return to page header!
+    const bindSmartDetailScroll = aside => {
+      if (!aside) return;
+      aside.addEventListener('wheel', e => {
+        if (window.innerWidth <= 1024) return;
+        const rect = aside.getBoundingClientRect();
+        const atTop = aside.scrollTop <= 1;
+        const atBottom = aside.scrollTop + aside.clientHeight >= aside.scrollHeight - 2;
+        if (e.deltaY > 0) {
+          if (rect.top > 24 && window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 4) {
+            e.preventDefault();
+            window.scrollBy({ top: e.deltaY, behavior: 'auto' });
+            return;
+          }
+          if (atBottom) {
+            e.preventDefault();
+          }
+        } else if (e.deltaY < 0) {
+          if (atTop) return;
+        }
+      }, { passive: false });
+    };
+    bindSmartDetailScroll(document.getElementById('streamer-detail-aside'));
+    bindSmartDetailScroll(document.getElementById('user-detail-aside'));
 
     // Sheet & PNG modal close bindings
     document.getElementById('mobile-sheet-close').addEventListener('click', closeMobileSheet);
