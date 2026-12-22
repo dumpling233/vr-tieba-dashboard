@@ -1,13 +1,12 @@
-// Dual-mode Log-Log 4-Quadrant Arena with Persistent-Node Smooth Glide + Intuitive Box/Wheel/Pinch Zoom & Pan
+// Dual-mode Log-Log 4-Quadrant Arena with Persistent-Node Smooth Glide + Map-Style Drag-to-Pan & Cursor Wheel Zoom
 window.VRArena = (function () {
   let mode = 'users'; // 'users' | 'streamers'
   let yMetric = 'uai';
   let topN = 100;
-  let panMode = false;
   // Normalized view window inside [0..1] x [0..1] (y=0 bottom, y=1 top)
   let vx0 = 0, vx1 = 1, vy0 = 0, vy1 = 1;
   let lastSnapshot = null;
-  let nodeMap = new Map(); // key -> DOM button (persistent for smooth left/top gliding!)
+  let nodeMap = new Map(); // persistent DOM buttons keyed by uid/id for smooth left/top gliding
   let currentModeKey = '';
   let wheelTimer = null;
 
@@ -31,13 +30,17 @@ window.VRArena = (function () {
   }
 
   function clampViewport() {
-    const minSpan = 1 / 12;
-    let sw = Math.max(minSpan, Math.min(1, vx1 - vx0));
-    let sh = Math.max(minSpan, Math.min(1, vy1 - vy0));
-    if (vx0 < 0) { vx0 = 0; vx1 = sw; }
-    if (vx1 > 1) { vx1 = 1; vx0 = 1 - sw; }
-    if (vy0 < 0) { vy0 = 0; vy1 = sh; }
-    if (vy1 > 1) { vy1 = 1; vy0 = 1 - sh; }
+    const minSpan = 1 / 14;
+    const sw = Math.max(minSpan, Math.min(1, vx1 - vx0));
+    const sh = Math.max(minSpan, Math.min(1, vy1 - vy0));
+    // Allow generous over-panning only slightly past edges so edge bubbles can always be centered cleanly
+    const pad = sw < 0.99 ? 0.06 : 0;
+    if (vx0 < -pad) { vx0 = -pad; vx1 = vx0 + sw; }
+    if (vx1 > 1 + pad) { vx1 = 1 + pad; vx0 = vx1 - sw; }
+    if (vy0 < -pad) { vy0 = -pad; vy1 = vy0 + sh; }
+    if (vy1 > 1 + pad) { vy1 = 1 + pad; vy0 = vy1 - sh; }
+    if (sw >= 0.999) { vx0 = 0; vx1 = 1; }
+    if (sh >= 0.999) { vy0 = 0; vy1 = 1; }
   }
 
   function resetZoom(reRender = true) {
@@ -48,8 +51,8 @@ window.VRArena = (function () {
   function zoomAround(normX, normY, factor) {
     const curW = vx1 - vx0;
     const curH = vy1 - vy0;
-    const nextW = Math.max(1 / 12, Math.min(1, curW * factor));
-    const nextH = Math.max(1 / 12, Math.min(1, curH * factor));
+    const nextW = Math.max(1 / 14, Math.min(1, curW * factor));
+    const nextH = Math.max(1 / 14, Math.min(1, curH * factor));
     const anchorX = vx0 + normX * curW;
     const anchorY = vy0 + normY * curH;
     vx0 = anchorX - normX * nextW;
@@ -62,7 +65,6 @@ window.VRArena = (function () {
 
   function focusDenseCluster() {
     if (!lastSnapshot || !lastSnapshot.rawNorms || !lastSnapshot.rawNorms.length) return;
-    // Focus onto dense IQR core (20th to 85th percentile of plotted nodes)
     const xs = lastSnapshot.rawNorms.map(p => p.nx).sort((a, b) => a - b);
     const ys = lastSnapshot.rawNorms.map(p => p.ny).sort((a, b) => a - b);
     const q = (arr, p) => arr[Math.min(arr.length - 1, Math.max(0, Math.floor(arr.length * p)))];
@@ -209,7 +211,6 @@ window.VRArena = (function () {
     const fullYMin = Math.min(...yVals, 0);
     const fullYMax = Math.max(...yVals, fullYMin + 0.5);
 
-    // Visible zoomed data bounds
     const xMin = fullXMin + vx0 * (fullXMax - fullXMin);
     const xMax = fullXMin + vx1 * (fullXMax - fullXMin);
     const yMin = fullYMin + vy0 * (fullYMax - fullYMin);
@@ -218,22 +219,32 @@ window.VRArena = (function () {
     const toPxX = xv => padL + ((xv - xMin) / (xMax - xMin || 1)) * plotW;
     const toPxY = yv => padT + (1 - (yv - yMin) / (yMax - yMin || 1)) * plotH;
 
+    // True full-data midpoint lines so quadrants move naturally with the cloth when panning!
+    const midX = toPxX((fullXMin + fullXMax) / 2);
+    const midY = toPxY((fullYMin + fullYMax) / 2);
+
     const quads = mode === 'users'
       ? ['精品狙击手 ✨', '全吧大水神 👑', '潜水吃瓜人 💤', '纯水刷楼怪 🐛']
       : ['跨帖高频参照 ✨', '现象级顶流 👑', '长尾路边 💤', '铁粉高频自嗨 🐂'];
 
-    // Update SVG grid & axes dynamically for current zoom window
     let grid = '';
     for (let i = 0; i <= 4; i++) {
       const gx = padL + (i / 4) * plotW;
       const gy = padT + (i / 4) * plotH;
-      grid += `<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H - padB}" stroke="var(--border)" stroke-dasharray="${i === 2 ? '5,4' : '2,3'}" stroke-width="${i === 2 ? 1.3 : 0.8}" opacity="${i === 2 ? 0.9 : 0.6}" />`;
-      grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="var(--border)" stroke-dasharray="${i === 2 ? '5,4' : '2,3'}" stroke-width="${i === 2 ? 1.3 : 0.8}" opacity="${i === 2 ? 0.9 : 0.6}" />`;
-      const xTickVal = Math.round(Math.pow(10, xMin + (i / 4) * (xMax - xMin)));
+      grid += `<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H - padB}" stroke="var(--border)" stroke-dasharray="2,3" stroke-width="0.8" opacity="0.6" />`;
+      grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="var(--border)" stroke-dasharray="2,3" stroke-width="0.8" opacity="0.6" />`;
+      const xTickVal = Math.max(0, Math.round(Math.pow(10, xMin + (i / 4) * (xMax - xMin))));
       const yValLin = yMin + (1 - i / 4) * (yMax - yMin);
-      const yTickTxt = ySpec.log ? Math.round(Math.pow(10, yValLin) - 1) : (yValLin >= 10 ? Math.round(yValLin) : yValLin.toFixed(1));
+      const yTickTxt = ySpec.log ? Math.max(0, Math.round(Math.pow(10, yValLin) - 1)) : (Math.abs(yValLin) >= 10 ? Math.round(yValLin) : yValLin.toFixed(1));
       grid += `<text x="${gx.toFixed(1)}" y="${H - 12}" text-anchor="middle" style="font-size:10.5px;">${xTickVal}</text>`;
       grid += `<text x="${padL - 6}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" style="font-size:10.5px;">${yTickTxt}</text>`;
+    }
+    // World-space quadrant divider lines (move with the cloth!)
+    if (midX >= padL && midX <= W - padR) {
+      grid += `<line x1="${midX.toFixed(1)}" y1="${padT}" x2="${midX.toFixed(1)}" y2="${H - padB}" stroke="var(--muted)" stroke-dasharray="5,4" stroke-width="1.2" opacity="0.45" />`;
+    }
+    if (midY >= padT && midY <= H - padB) {
+      grid += `<line x1="${padL}" y1="${midY.toFixed(1)}" x2="${W - padR}" y2="${midY.toFixed(1)}" stroke="var(--muted)" stroke-dasharray="5,4" stroke-width="1.2" opacity="0.45" />`;
     }
 
     const qFs = compact ? '11px' : '13px';
@@ -243,7 +254,7 @@ window.VRArena = (function () {
       <text x="${padL + 10}" y="${H - padB - 10}" style="font-size:${qFs};font-weight:600;fill:var(--muted);opacity:0.65;">${quads[2]}</text>
       <text x="${W - padR - 10}" y="${H - padB - 10}" text-anchor="end" style="font-size:${qFs};font-weight:700;fill:var(--c3);opacity:0.75;">${quads[3]}</text>
       <text x="${W - padR}" y="${H - 2}" text-anchor="end" style="font-size:10.5px;fill:var(--muted);">${xLabel}</text>
-      <text x="${padL}" y="20" style="font-size:10.5px;fill:var(--muted);">↑ ${ySpec.label}${zoomFactor > 1.05 ? ` · 缩放 ${zoomFactor.toFixed(1)}×` : ''}</text>
+      <text x="${padL}" y="20" style="font-size:10.5px;fill:var(--muted);">↑ ${ySpec.label}${zoomFactor > 1.05 ? ` · 缩放 ${zoomFactor.toFixed(1)}×（拖拽可漫游）` : ''}</text>
     `;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = grid + qLabels;
@@ -258,7 +269,6 @@ window.VRArena = (function () {
     const nodesData = [];
     const rawNorms = [];
 
-    // Reconcile persistent DOM nodes so metric switches & zoom smoothly glide every single avatar!
     items.forEach((it, idx) => {
       const key = keyOf(it);
       activeKeys.add(key);
@@ -269,18 +279,15 @@ window.VRArena = (function () {
       const ny = (yv - fullYMin) / (fullYMax - fullYMin || 1);
       rawNorms.push({ nx, ny });
 
-      // Smaller jitter as user zooms in so real positions clarify!
       const jScale = Math.max(0.15, 1 / Math.sqrt(zoomFactor));
       const jx = (((idx * 37) % 11) - 5) * 1.0 * jScale;
       const jy = (((idx * 53) % 11) - 5) * 1.0 * jScale;
       const rawPx = toPxX(xv) + jx;
       const rawPy = toPxY(yv) + jy;
       const inView = rawPx >= padL - 14 && rawPx <= W - padR + 14 && rawPy >= padT - 14 && rawPy <= H - padB + 14;
-      const px = Math.max(padL, Math.min(W - padR, rawPx));
-      const py = Math.max(padT, Math.min(H - padB, rawPy));
 
       const rk = it.dynRk || it.rk || (idx + 1);
-      const zoomBoost = Math.min(1.28, 1 + (zoomFactor - 1) * 0.08);
+      const zoomBoost = Math.min(1.3, 1 + (zoomFactor - 1) * 0.08);
       const sz = Math.round((rk <= 3 ? (compact ? 32 : 38) : rk <= 15 ? (compact ? 26 : 30) : (compact ? 21 : 25)) * zoomBoost);
 
       let ringCol = 'var(--border)';
@@ -303,8 +310,8 @@ window.VRArena = (function () {
         btn = document.createElement('button');
         btn.className = 'arena-node';
         btn.style.pointerEvents = 'auto';
-        btn.style.left = px.toFixed(1) + 'px';
-        btn.style.top = py.toFixed(1) + 'px';
+        btn.style.left = rawPx.toFixed(1) + 'px';
+        btn.style.top = rawPy.toFixed(1) + 'px';
         btn.style.opacity = '0';
         btn.addEventListener('mouseenter', ev => showTooltip(ev, btn._item));
         btn.addEventListener('mousemove', moveTooltip);
@@ -317,7 +324,6 @@ window.VRArena = (function () {
         });
         layer.appendChild(btn);
         nodeMap.set(key, btn);
-        // Trigger smooth fade-in on next frame
         requestAnimationFrame(() => { if (!btn.classList.contains('out-of-view')) btn.style.opacity = '1'; });
       }
 
@@ -361,7 +367,6 @@ window.VRArena = (function () {
       }
     });
 
-    // Remove nodes no longer in current TopN slice
     for (const [k, btn] of nodeMap.entries()) {
       if (!activeKeys.has(k)) {
         btn.remove();
@@ -377,13 +382,11 @@ window.VRArena = (function () {
     lastSnapshot = { mode, W, H, padL, padR, padT, padB, xLabel, yLabel: ySpec.label, quads, nodes: nodesData, rawNorms, xMin, xMax, yMin, yMax, yLog: ySpec.log };
   }
 
-  function setupZoomAndPan() {
+  function setupPanAndZoom() {
     const stage = document.getElementById('arena-stage');
-    const zoomBox = document.getElementById('arena-zoom-box');
-    if (!stage || !zoomBox) return;
+    if (!stage) return;
 
-    let dragging = false;
-    let dragKind = ''; // 'box' | 'pan'
+    let panning = false;
     let startX = 0, startY = 0;
     let startVx0 = 0, startVx1 = 1, startVy0 = 0, startVy1 = 1;
 
@@ -397,88 +400,53 @@ window.VRArena = (function () {
       };
     };
 
-    stage.addEventListener('contextmenu', e => e.preventDefault());
-
+    // Map-style direct drag-to-pan (drag canvas like pulling a cloth!)
     stage.addEventListener('pointerdown', e => {
       if (e.target.closest('.arena-hud') || e.target.closest('.arena-node')) return;
       hideTooltip();
       const { rect } = getPlotRect();
       startX = e.clientX - rect.left;
       startY = e.clientY - rect.top;
-      dragging = true;
-      dragKind = (panMode || e.button === 2 || e.shiftKey) ? 'pan' : 'box';
       startVx0 = vx0; startVx1 = vx1; startVy0 = vy0; startVy1 = vy1;
-      if (dragKind === 'pan') {
-        stage.classList.add('is-panning');
-      } else {
-        zoomBox.classList.remove('hidden');
-        zoomBox.style.left = startX + 'px';
-        zoomBox.style.top = startY + 'px';
-        zoomBox.style.width = '0px';
-        zoomBox.style.height = '0px';
-      }
+      panning = true;
+      stage.classList.add('is-panning');
       stage.setPointerCapture(e.pointerId);
     });
 
     stage.addEventListener('pointermove', e => {
-      if (!dragging) return;
+      if (!panning) return;
       const { rect, plotW, plotH } = getPlotRect();
       const curX = e.clientX - rect.left;
       const curY = e.clientY - rect.top;
-      if (dragKind === 'pan') {
-        const dxNorm = ((curX - startX) / plotW) * (startVx1 - startVx0);
-        const dyNorm = ((curY - startY) / plotH) * (startVy1 - startVy0);
-        vx0 = startVx0 - dxNorm;
-        vx1 = startVx1 - dxNorm;
-        vy0 = startVy0 + dyNorm;
-        vy1 = startVy1 + dyNorm;
-        clampViewport();
-        render();
-      } else {
-        const x = Math.min(startX, curX);
-        const y = Math.min(startY, curY);
-        const w = Math.abs(curX - startX);
-        const h = Math.abs(curY - startY);
-        zoomBox.style.left = x + 'px';
-        zoomBox.style.top = y + 'px';
-        zoomBox.style.width = w + 'px';
-        zoomBox.style.height = h + 'px';
-      }
+      const dxNorm = ((curX - startX) / plotW) * (startVx1 - startVx0);
+      const dyNorm = ((curY - startY) / plotH) * (startVy1 - startVy0);
+      vx0 = startVx0 - dxNorm;
+      vx1 = startVx1 - dxNorm;
+      vy0 = startVy0 + dyNorm;
+      vy1 = startVy1 + dyNorm;
+      clampViewport();
+      render();
     });
 
-    const endDrag = e => {
-      if (!dragging) return;
-      dragging = false;
+    const stopPan = e => {
+      if (!panning) return;
+      panning = false;
       stage.classList.remove('is-panning');
-      if (dragKind === 'box') {
-        zoomBox.classList.add('hidden');
-        const { rect, padL, padT, plotW, plotH } = getPlotRect();
-        const curX = e.clientX - rect.left;
-        const curY = e.clientY - rect.top;
-        const bw = Math.abs(curX - startX);
-        const bh = Math.abs(curY - startY);
-        if (bw >= 18 && bh >= 18) {
-          const x1 = Math.max(0, Math.min(1, (Math.min(startX, curX) - padL) / plotW));
-          const x2 = Math.max(0, Math.min(1, (Math.max(startX, curX) - padL) / plotW));
-          const yTop = Math.max(0, Math.min(1, 1 - (Math.min(startY, curY) - padT) / plotH));
-          const yBot = Math.max(0, Math.min(1, 1 - (Math.max(startY, curY) - padT) / plotH));
-          const curW = vx1 - vx0;
-          const curH = vy1 - vy0;
-          vx0 = vx0 + x1 * curW;
-          vx1 = vx0 + Math.max(0.05, x2 - x1) * curW;
-          vy0 = vy0 + yBot * curH;
-          vy1 = vy0 + Math.max(0.05, yTop - yBot) * curH;
-          clampViewport();
-          render();
-        }
-      }
       try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
     };
+    stage.addEventListener('pointerup', stopPan);
+    stage.addEventListener('pointercancel', stopPan);
 
-    stage.addEventListener('pointerup', endDrag);
-    stage.addEventListener('pointercancel', endDrag);
+    // Double-click empty area to smoothly zoom in 2x centered at pointer
+    stage.addEventListener('dblclick', e => {
+      if (e.target.closest('.arena-hud') || e.target.closest('.arena-node')) return;
+      const { rect, padL, padT, plotW, plotH } = getPlotRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / plotW));
+      const ny = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top - padT) / plotH));
+      zoomAround(nx, ny, 0.55);
+    });
 
-    // Cursor-centered mouse wheel zoom
+    // Cursor-centered mouse wheel zoom (sole primary zoom gesture!)
     stage.addEventListener('wheel', e => {
       e.preventDefault();
       hideTooltip();
@@ -495,17 +463,15 @@ window.VRArena = (function () {
     let pinchDist = 0;
     stage.addEventListener('touchstart', e => {
       if (e.touches.length === 2) {
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        pinchDist = Math.hypot(dx, dy);
+        panning = false;
+        stage.classList.remove('is-panning');
+        pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
       }
     }, { passive: true });
     stage.addEventListener('touchmove', e => {
       if (e.touches.length === 2 && pinchDist > 0) {
         e.preventDefault();
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        const curDist = Math.hypot(dx, dy);
+        const curDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         if (Math.abs(curDist - pinchDist) > 6) {
           const factor = pinchDist / curDist;
           pinchDist = curDist;
@@ -519,7 +485,7 @@ window.VRArena = (function () {
   }
 
   function init() {
-    setupZoomAndPan();
+    setupPanAndZoom();
     document.querySelectorAll('.amode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         mode = btn.dataset.amode;
@@ -541,11 +507,6 @@ window.VRArena = (function () {
     document.getElementById('arena-zoom-out').addEventListener('click', () => zoomAround(0.5, 0.5, 1.45));
     document.getElementById('arena-focus-dense').addEventListener('click', focusDenseCluster);
     document.getElementById('arena-zoom-reset').addEventListener('click', () => resetZoom(true));
-    document.getElementById('arena-pan-toggle').addEventListener('click', e => {
-      panMode = !panMode;
-      e.currentTarget.classList.toggle('active', panMode);
-      document.getElementById('arena-stage').classList.toggle('pan-mode', panMode);
-    });
     document.getElementById('arena-export-btn').addEventListener('click', () => {
       if (!lastSnapshot) render();
       if (window.VRPng && lastSnapshot) window.VRPng.exportArena(lastSnapshot);

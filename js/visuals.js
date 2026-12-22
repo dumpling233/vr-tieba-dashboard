@@ -1,4 +1,4 @@
-// Advanced Visual Atlas: 3D Rotating Spherical Co-Mention Network + Interactive Squarified Treemap + Fan Camp Stacked Chart
+// Visual Atlas: Obsidian-Style 2D Force-Directed Graph View + Squarified Treemap + Fan Camp Stacked Chart
 window.VRVisuals = (function () {
   const GEN_GROUPS = [
     { key: '27', label: '27期', color: '#2563eb', match: r => r.gen === '27期' },
@@ -15,40 +15,34 @@ window.VRVisuals = (function () {
     return g ? g.color : '#64748b';
   }
 
-  // ==================== 1. 3D SPHERICAL CO-MENTION NETWORK GRAPH ====================
-  let nodes3d = [];
-  let edges3d = [];
+  // ==================== 1. OBSIDIAN-STYLE 2D FORCE-DIRECTED GRAPH VIEW ====================
+  let nodes = [];
+  let edges = [];
   let maxEdgeCnt = 1;
-  let rotX = 0.28;
-  let rotY = 0.4;
-  let velX = 0;
-  let velY = 0;
-  let sphereZoom = 1.0;
-  let autoSpin = true;
-  let dragging = false;
-  let lastPtrX = 0, lastPtrY = 0;
-  let ptrMoved = 0;
+  let camX = 0, camY = 0, camZoom = 1.0;
+  let simAlpha = 1.0; // simulation temperature (decays smoothly, reheats on node drag!)
   let hoveredIdx = -1;
   let selectedIdx = -1;
-  let projected = [];
+  let draggedNodeIdx = -1;
+  let panning = false;
+  let ptrStartX = 0, ptrStartY = 0;
+  let camStartX = 0, camStartY = 0;
+  let ptrMoved = 0;
   let animId = 0;
   let builtGraph = false;
   let eventsBound = false;
 
-  function buildSphereGraph() {
+  function buildGraph() {
     const A = window.VRApp;
     if (!A || !A.state.DATA) return;
     const topR = A.state.DATA.rankings.slice(0, 36);
     const idToIdx = new Map();
     const N = topR.length;
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
-    nodes3d = topR.map((r, i) => {
+    nodes = topR.map((r, i) => {
       idToIdx.set(r.id, i);
-      // Fibonacci sphere initial placement
-      const y = 1 - (i / Math.max(1, N - 1)) * 2;
-      const rad = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = goldenAngle * i;
+      const ang = (i / N) * Math.PI * 2 + (i % 3) * 0.2;
+      const rad = 55 + (i / N) * 145;
       return {
         id: r.id,
         gen: r.gen,
@@ -58,71 +52,106 @@ window.VRVisuals = (function () {
         uv: r.uv,
         pat: r.pat,
         color: genColorOf(r),
-        x: Math.cos(theta) * rad,
-        y,
-        z: Math.sin(theta) * rad,
+        r: 5.5 + (r.dhi / 100) * 10.5,
+        x: Math.cos(ang) * rad,
+        y: Math.sin(ang) * rad,
+        vx: 0,
+        vy: 0,
+        alphaVis: 1.0, // smoothly interpolated opacity for Obsidian hover/focus fade!
         neighbors: [],
       };
     });
 
     const rawEdges = A.state.DATA.co_network_edges || [];
-    edges3d = [];
+    edges = [];
     for (const [a, b, cnt] of rawEdges) {
       const ia = idToIdx.get(a);
       const ib = idToIdx.get(b);
       if (ia != null && ib != null && ia !== ib) {
-        edges3d.push({ a: ia, b: ib, cnt });
-        nodes3d[ia].neighbors.push({ idx: ib, id: b, cnt });
-        nodes3d[ib].neighbors.push({ idx: ia, id: a, cnt });
+        edges.push({ a: ia, b: ib, cnt, alphaVis: 1.0 });
+        nodes[ia].neighbors.push({ idx: ib, id: b, cnt });
+        nodes[ib].neighbors.push({ idx: ia, id: a, cnt });
       }
     }
-    nodes3d.forEach(nd => nd.neighbors.sort((x, y) => y.cnt - x.cnt));
-    maxEdgeCnt = Math.max(...edges3d.map(e => e.cnt), 1);
+    nodes.forEach(nd => nd.neighbors.sort((x, y) => y.cnt - x.cnt));
+    maxEdgeCnt = Math.max(...edges.map(e => e.cnt), 1);
 
-    // Spherical spring relaxation (pulls strongly co-mentioned clusters together on the 3D sphere!)
-    for (let iter = 0; iter < 50; iter++) {
-      const fx = new Float64Array(N);
-      const fy = new Float64Array(N);
-      const fz = new Float64Array(N);
-      // Pairwise repulsion on sphere
-      for (let i = 0; i < N; i++) {
-        for (let j = i + 1; j < N; j++) {
-          const dx = nodes3d[i].x - nodes3d[j].x;
-          const dy = nodes3d[i].y - nodes3d[j].y;
-          const dz = nodes3d[i].z - nodes3d[j].z;
-          const d2 = dx * dx + dy * dy + dz * dz + 0.04;
-          const rep = 0.016 / d2;
-          fx[i] += dx * rep; fy[i] += dy * rep; fz[i] += dz * rep;
-          fx[j] -= dx * rep; fy[j] -= dy * rep; fz[j] -= dz * rep;
-        }
-      }
-      // Co-mention edge attraction
-      for (const e of edges3d) {
-        const w = 0.045 * (e.cnt / maxEdgeCnt);
-        const dx = nodes3d[e.b].x - nodes3d[e.a].x;
-        const dy = nodes3d[e.b].y - nodes3d[e.a].y;
-        const dz = nodes3d[e.b].z - nodes3d[e.a].z;
-        fx[e.a] += dx * w; fy[e.a] += dy * w; fz[e.a] += dz * w;
-        fx[e.b] -= dx * w; fy[e.b] -= dy * w; fz[e.b] -= dz * w;
-      }
-      for (let i = 0; i < N; i++) {
-        let nx = nodes3d[i].x + fx[i] * 0.25;
-        let ny = nodes3d[i].y + fy[i] * 0.25;
-        let nz = nodes3d[i].z + fz[i] * 0.25;
-        const len = Math.hypot(nx, ny, nz) || 1;
-        nodes3d[i].x = nx / len;
-        nodes3d[i].y = ny / len;
-        nodes3d[i].z = nz / len;
-      }
-    }
+    // Pre-settle 90 physics ticks so initial layout opens in an organic Obsidian constellation
+    simAlpha = 1.0;
+    for (let k = 0; k < 90; k++) stepPhysics();
+    simAlpha = 0.25;
 
     builtGraph = true;
-    selectedIdx = 0; // Default spotlight #1 streamer
+    selectedIdx = -1; // Open in clean full Obsidian constellation view (hover/click spotlights!)
     renderSpotlight();
-    renderSphereLegend();
+    renderGraphLegend();
   }
 
-  function renderSphereLegend() {
+  function stepPhysics() {
+    const N = nodes.length;
+    if (!N) return;
+    if (simAlpha < 0.008 && draggedNodeIdx < 0) return;
+
+    const repK = 4400;
+    const centerK = 0.018;
+    const linkBaseDist = 118;
+
+    // 1. Pairwise node repulsion + collision padding
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        const dx = nodes[i].x - nodes[j].x;
+        const dy = nodes[i].y - nodes[j].y;
+        const dist2 = dx * dx + dy * dy + 16;
+        const dist = Math.sqrt(dist2);
+        const minDist = nodes[i].r + nodes[j].r + 22;
+        let f = (repK / dist2) * simAlpha;
+        if (dist < minDist) f += (minDist - dist) * 0.22;
+        const fx = (dx / dist) * f;
+        const fy = (dy / dist) * f;
+        if (i !== draggedNodeIdx) { nodes[i].vx += fx; nodes[i].vy += fy; }
+        if (j !== draggedNodeIdx) { nodes[j].vx -= fx; nodes[j].vy -= fy; }
+      }
+    }
+
+    // 2. Elastic spring attraction along co-mention edges (stronger co-mention = tighter rubber band!)
+    for (const e of edges) {
+      const na = nodes[e.a], nb = nodes[e.b];
+      const dx = nb.x - na.x;
+      const dy = nb.y - na.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const strength = e.cnt / maxEdgeCnt;
+      const ideal = linkBaseDist - strength * 58;
+      const springK = (0.012 + strength * 0.048) * Math.max(simAlpha, draggedNodeIdx >= 0 ? 0.45 : 0);
+      const disp = dist - ideal;
+      const fx = (dx / dist) * disp * springK;
+      const fy = (dy / dist) * disp * springK;
+      if (e.a !== draggedNodeIdx) { na.vx += fx; na.vy += fy; }
+      if (e.b !== draggedNodeIdx) { nb.vx -= fx; nb.vy -= fy; }
+    }
+
+    // 3. Gentle center gravity + velocity damping
+    for (let i = 0; i < N; i++) {
+      if (i === draggedNodeIdx) {
+        nodes[i].vx = 0;
+        nodes[i].vy = 0;
+        continue;
+      }
+      nodes[i].vx -= nodes[i].x * centerK * simAlpha;
+      nodes[i].vy -= nodes[i].y * centerK * simAlpha;
+      nodes[i].vx *= 0.82;
+      nodes[i].vy *= 0.82;
+      nodes[i].x += Math.max(-18, Math.min(18, nodes[i].vx));
+      nodes[i].y += Math.max(-18, Math.min(18, nodes[i].vy));
+    }
+
+    if (draggedNodeIdx >= 0) {
+      simAlpha = Math.max(simAlpha, 0.38);
+    } else {
+      simAlpha *= 0.985;
+    }
+  }
+
+  function renderGraphLegend() {
     const leg = document.getElementById('sphere-legend');
     if (!leg) return;
     leg.innerHTML = GEN_GROUPS.map(g => `<span><b style="color:${g.color};">●</b> ${g.label}</span>`).join('');
@@ -131,9 +160,9 @@ window.VRVisuals = (function () {
   function renderSpotlight() {
     const A = window.VRApp;
     const box = document.getElementById('sphere-spotlight');
-    if (!box || !nodes3d.length) return;
+    if (!box || !nodes.length) return;
     const idx = selectedIdx >= 0 ? selectedIdx : 0;
-    const nd = nodes3d[idx];
+    const nd = nodes[idx];
     if (!nd) return;
     const maxN = nd.neighbors.length ? nd.neighbors[0].cnt : 1;
 
@@ -148,19 +177,19 @@ window.VRVisuals = (function () {
             </div>
             <div class="xs muted" style="margin-top:2px;">VR-DHI <b class="mono" style="color:var(--fg);">${nd.dhi.toFixed(1)}</b> (#${nd.rk}) · ${A.esc(nd.pat)}</div>
           </div>
-          <button id="sphere-clear-focus" class="link-btn xs">${selectedIdx >= 0 ? '全景' : ''}</button>
+          ${selectedIdx >= 0 ? `<button id="sphere-clear-focus" class="link-btn xs">取消聚焦</button>` : `<span class="xs muted">点节点锁定</span>`}
         </div>
 
-        <div class="xs" style="font-weight:600;">球面强关联圈（共 ${nd.neighbors.length} 条共现边）</div>
+        <div class="xs" style="font-weight:600;">一度关联星群（共 ${nd.neighbors.length} 条连线）</div>
         <div class="stack-sm" style="max-height:310px;overflow-y:auto;">
           ${nd.neighbors.slice(0, 10).map((nb, i) => `
             <div class="fan-row clickable sp-nb-jump" data-nidx="${nb.idx}" style="padding:6px 8px;">
               <div class="between xs">
-                <span><b class="mono muted">${i + 1}.</b> <strong>${A.esc(nb.id)}</strong> <span class="muted">(${A.esc(nodes3d[nb.idx].gen)})</span></span>
+                <span><b class="mono muted">${i + 1}.</b> <strong>${A.esc(nb.id)}</strong> <span class="muted">(${A.esc(nodes[nb.idx].gen)})</span></span>
                 <span class="mono" style="font-weight:700;color:var(--c1);">${nb.cnt} 次共现</span>
               </div>
               <div class="bar-track-sm" style="margin-top:4px;">
-                <div class="bar-fill" style="width:${(100 * nb.cnt / maxN).toFixed(1)}%;background:${nodes3d[nb.idx].color};"></div>
+                <div class="bar-fill" style="width:${(100 * nb.cnt / maxN).toFixed(1)}%;background:${nodes[nb.idx].color};"></div>
               </div>
             </div>
           `).join('') || '<div class="xs muted">暂未达到共现阈值</div>'}
@@ -182,293 +211,284 @@ window.VRVisuals = (function () {
     });
   }
 
-  function projectPoint(x, y, z, cx, cy, R) {
-    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-    const x1 = x * cosY - z * sinY;
-    const z1 = x * sinY + z * cosY;
-    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-    const y2 = y * cosX - z1 * sinX;
-    const z2 = y * sinX + z1 * cosX;
-    const fov = 3.2;
-    const scale = fov / (fov - z2);
-    return {
-      sx: cx + x1 * R * scale,
-      sy: cy + y2 * R * scale,
-      z: z2,
-      scale,
-    };
+  function worldToScreen(wx, wy, W, H) {
+    return [W / 2 + (wx - camX) * camZoom, H / 2 + (wy - camY) * camZoom];
   }
 
-  function drawSphereFrame() {
+  function screenToWorld(sx, sy, W, H) {
+    return [(sx - W / 2) / camZoom + camX, (sy - H / 2) / camZoom + camY];
+  }
+
+  function drawGraphFrame() {
     const A = window.VRApp;
     const canvas = document.getElementById('sphere-canvas');
     const stage = document.getElementById('sphere-stage');
     if (!canvas || !stage || !builtGraph) return;
 
-    // Pause animation loop cleanly when Tab 7 is hidden
     if (A.state.currentTab !== 'structure') {
       animId = 0;
       return;
     }
 
+    stepPhysics();
+
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = stage.clientWidth || 640;
-    const H = stage.clientHeight || 460;
+    const H = stage.clientHeight || 480;
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
     }
 
-    if (!dragging) {
-      if (autoSpin) rotY += 0.0036;
-      rotY += velY;
-      rotX = Math.max(-1.35, Math.min(1.35, rotX + velX));
-      velX *= 0.92;
-      velY *= 0.92;
-    }
-
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const cx = W / 2;
-    const cy = H / 2;
-    const R = Math.min(W, H) * 0.36 * sphereZoom;
 
-    // Subtle 3D wireframe latitude/longitude sphere guides for instant depth cue
-    ctx.save();
-    ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.11)' : 'rgba(100,116,139,0.12)';
-    ctx.lineWidth = 0.85;
-    for (let lat = -1; lat <= 1; lat++) {
-      const y = lat * 0.5;
-      const rr = Math.sqrt(1 - y * y);
-      ctx.beginPath();
-      for (let s = 0; s <= 48; s++) {
-        const ang = (s / 48) * Math.PI * 2;
-        const p = projectPoint(Math.cos(ang) * rr, y, Math.sin(ang) * rr, cx, cy, R);
-        if (s === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+    // Obsidian-style subtle dot-grid backdrop
+    ctx.fillStyle = isDark ? '#0e1422' : '#f8fafc';
+    ctx.fillRect(0, 0, W, H);
+    const gridStep = 34 * camZoom;
+    if (gridStep >= 14) {
+      const offX = ((W / 2 - camX * camZoom) % gridStep + gridStep) % gridStep;
+      const offY = ((H / 2 - camY * camZoom) % gridStep + gridStep) % gridStep;
+      ctx.fillStyle = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.14)';
+      for (let gx = offX; gx < W; gx += gridStep) {
+        for (let gy = offY; gy < H; gy += gridStep) {
+          ctx.fillRect(gx - 0.75, gy - 0.75, 1.5, 1.5);
+        }
       }
-      ctx.stroke();
-    }
-    for (let lon = 0; lon < 3; lon++) {
-      const phi = (lon / 3) * Math.PI;
-      ctx.beginPath();
-      for (let s = 0; s <= 48; s++) {
-        const ang = (s / 48) * Math.PI * 2;
-        const p = projectPoint(Math.cos(ang) * Math.cos(phi), Math.sin(ang), Math.cos(ang) * Math.sin(phi), cx, cy, R);
-        if (s === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Project all nodes
-    projected = nodes3d.map((nd, idx) => {
-      const p = projectPoint(nd.x, nd.y, nd.z, cx, cy, R);
-      const baseR = 5.5 + (nd.dhi / 100) * 11.5;
-      return { idx, nd, sx: p.sx, sy: p.sy, z: p.z, scale: p.scale, r: baseR * (0.65 + 0.35 * p.scale) };
-    });
-
-    const focusIdx = hoveredIdx >= 0 ? hoveredIdx : selectedIdx;
-    const focusNeighbors = new Set();
-    if (focusIdx >= 0 && nodes3d[focusIdx]) {
-      focusNeighbors.add(focusIdx);
-      nodes3d[focusIdx].neighbors.forEach(nb => focusNeighbors.add(nb.idx));
     }
 
-    // Draw co-mention edges (thickness & glow proportional to co-mention count!)
-    for (const e of edges3d) {
-      const pa = projected[e.a];
-      const pb = projected[e.b];
-      const avgZ = (pa.z + pb.z) / 2;
-      const depthAlpha = Math.max(0.08, (avgZ + 1.2) / 2.2);
+    const focusIdx = draggedNodeIdx >= 0 ? draggedNodeIdx : (hoveredIdx >= 0 ? hoveredIdx : selectedIdx);
+    const focusSet = new Set();
+    if (focusIdx >= 0 && nodes[focusIdx]) {
+      focusSet.add(focusIdx);
+      nodes[focusIdx].neighbors.forEach(nb => focusSet.add(nb.idx));
+    }
+
+    // Smoothly lerp Obsidian hover/focus fade alphas
+    for (let i = 0; i < nodes.length; i++) {
+      const targetA = focusIdx < 0 ? 1.0 : (focusSet.has(i) ? 1.0 : 0.12);
+      nodes[i].alphaVis += (targetA - nodes[i].alphaVis) * 0.22;
+    }
+
+    // Draw Obsidian hairline/weighted edges
+    for (const e of edges) {
       const isFocusEdge = focusIdx >= 0 && (e.a === focusIdx || e.b === focusIdx);
+      const targetEA = focusIdx < 0 ? 1.0 : (isFocusEdge ? 1.0 : 0.06);
+      e.alphaVis += (targetEA - e.alphaVis) * 0.22;
+
+      const na = nodes[e.a], nb = nodes[e.b];
+      const [ax, ay] = worldToScreen(na.x, na.y, W, H);
+      const [bx, by] = worldToScreen(nb.x, nb.y, W, H);
       const strength = e.cnt / maxEdgeCnt;
 
+      ctx.save();
       ctx.beginPath();
-      ctx.moveTo(pa.sx, pa.sy);
-      // Slight subtle curve toward sphere center for cleaner aesthetics
-      const mx = (pa.sx + pb.sx) / 2 + (cx - (pa.sx + pb.sx) / 2) * 0.14;
-      const my = (pa.sy + pb.sy) / 2 + (cy - (pa.sy + pb.sy) / 2) * 0.14;
-      ctx.quadraticCurveTo(mx, my, pb.sx, pb.sy);
-
-      if (focusIdx >= 0) {
-        if (isFocusEdge) {
-          ctx.strokeStyle = isDark ? `rgba(96, 165, 250, ${(0.45 + 0.55 * strength).toFixed(2)})` : `rgba(37, 99, 235, ${(0.42 + 0.55 * strength).toFixed(2)})`;
-          ctx.lineWidth = 1.2 + strength * 4.2;
-        } else {
-          ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.05)' : 'rgba(100,116,139,0.06)';
-          ctx.lineWidth = 0.6;
-        }
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      if (isFocusEdge) {
+        ctx.strokeStyle = isDark ? `rgba(129, 140, 248, ${(0.45 + 0.55 * strength).toFixed(2)})` : `rgba(37, 99, 235, ${(0.42 + 0.55 * strength).toFixed(2)})`;
+        ctx.lineWidth = (1.1 + strength * 3.8) * Math.min(1.5, Math.sqrt(camZoom));
       } else {
-        ctx.strokeStyle = isDark
-          ? `rgba(148, 163, 184, ${(depthAlpha * (0.14 + 0.42 * strength)).toFixed(2)})`
-          : `rgba(71, 85, 105, ${(depthAlpha * (0.12 + 0.38 * strength)).toFixed(2)})`;
-        ctx.lineWidth = 0.7 + strength * 3.6;
+        const baseA = (0.14 + 0.42 * strength) * e.alphaVis;
+        ctx.strokeStyle = isDark ? `rgba(148, 163, 184, ${baseA.toFixed(3)})` : `rgba(71, 85, 105, ${baseA.toFixed(3)})`;
+        ctx.lineWidth = (0.65 + strength * 2.8) * Math.min(1.4, Math.sqrt(camZoom));
       }
       ctx.stroke();
 
-      // Label edge co-mention count on top focused edges
-      if (isFocusEdge && strength >= 0.25) {
+      // Show co-mention count cleanly on highlighted lines
+      if (isFocusEdge && strength >= 0.18) {
+        const mx = (ax + bx) / 2;
+        const my = (ay + by) / 2;
         ctx.font = '700 10px ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        const txt = String(e.cnt);
+        const tw = ctx.measureText(txt).width + 8;
+        ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.90)';
+        ctx.fillRect(mx - tw / 2, my - 7, tw, 14);
         ctx.fillStyle = isDark ? '#93c5fd' : '#1d4ed8';
-        ctx.fillText(String(e.cnt), mx, my);
-      }
-    }
-
-    // Painter's algorithm: draw back-to-front
-    const sorted = [...projected].sort((a, b) => a.z - b.z);
-    for (const p of sorted) {
-      const isFocused = focusIdx < 0 || focusNeighbors.has(p.idx);
-      const isMain = p.idx === focusIdx;
-      const depthAlpha = Math.max(0.28, (p.z + 1.35) / 2.35);
-      const alpha = isFocused ? Math.min(1, depthAlpha + (isMain ? 0.4 : 0.15)) : 0.14;
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
-
-      // Glowing outer halo for main / top nodes
-      if (isMain || (p.nd.rk <= 5 && isFocused)) {
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, p.r + (isMain ? 7 : 4), 0, Math.PI * 2);
-        ctx.fillStyle = p.nd.color + '33';
-        ctx.fill();
-      }
-
-      // Sphere node body with 3D specular highlight gradient
-      const grad = ctx.createRadialGradient(p.sx - p.r * 0.32, p.sy - p.r * 0.32, p.r * 0.12, p.sx, p.sy, p.r);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.28, p.nd.color);
-      grad.addColorStop(1, p.nd.color);
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = grad;
-      ctx.fill();
-      ctx.strokeStyle = isMain ? '#fbbf24' : (isDark ? '#0f172a' : '#ffffff');
-      ctx.lineWidth = isMain ? 2.4 : 1.4;
-      ctx.stroke();
-
-      // Label
-      const showLbl = isMain || isFocused && (p.z > -0.25 || focusIdx >= 0);
-      if (showLbl) {
-        const fs = Math.round((isMain ? 13 : 11) * (0.8 + 0.25 * p.scale));
-        ctx.font = `${isMain || p.nd.rk <= 6 ? '700' : '500'} ${fs}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
-        ctx.fillText(p.nd.id, p.sx, p.sy + p.r + 3);
+        ctx.fillText(txt, mx, my + 0.5);
       }
       ctx.restore();
     }
 
-    animId = requestAnimationFrame(drawSphereFrame);
+    // Draw nodes (Obsidian glowing dots + crisp adaptive text labels)
+    for (let i = 0; i < nodes.length; i++) {
+      const nd = nodes[i];
+      const [sx, sy] = worldToScreen(nd.x, nd.y, W, H);
+      const r = nd.r * Math.max(0.7, Math.min(1.55, Math.sqrt(camZoom)));
+      const isMain = i === focusIdx;
+      const isRel = focusSet.has(i);
+
+      ctx.save();
+      ctx.globalAlpha = nd.alphaVis;
+
+      // Subtle Obsidian ambient glow around active/top nodes
+      if (isMain || (focusIdx < 0 && nd.rk <= 6)) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, r + (isMain ? 7 : 4), 0, Math.PI * 2);
+        ctx.fillStyle = nd.color + (isMain ? '44' : '24');
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fillStyle = nd.color;
+      ctx.fill();
+      ctx.strokeStyle = isMain ? '#fbbf24' : (isDark ? '#0e1422' : '#ffffff');
+      ctx.lineWidth = isMain ? 2.4 : 1.4;
+      ctx.stroke();
+
+      // Adaptive Obsidian labels (always show top nodes, show all on zoom > 1.15 or on focus!)
+      const showLabel = isMain || (focusIdx >= 0 && isRel) || camZoom >= 1.12 || nd.rk <= 18;
+      if (showLabel) {
+        const fs = isMain ? 13 : (camZoom >= 1.2 || nd.rk <= 8 ? 11.5 : 10.5);
+        ctx.font = `${isMain || nd.rk <= 6 ? '700' : '500'} ${fs}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = isMain ? (isDark ? '#ffffff' : '#0f172a') : (isDark ? '#cbd5e1' : '#334155');
+        ctx.fillText(nd.id, sx, sy + r + 4);
+      }
+      ctx.restore();
+    }
+
+    animId = requestAnimationFrame(drawGraphFrame);
   }
 
-  function startSphereLoop() {
-    if (!animId) animId = requestAnimationFrame(drawSphereFrame);
+  function startLoop() {
+    if (!animId) animId = requestAnimationFrame(drawGraphFrame);
   }
 
-  function hitTestSphere(clientX, clientY) {
+  function hitTestNode(clientX, clientY) {
     const canvas = document.getElementById('sphere-canvas');
-    if (!canvas || !projected.length) return -1;
+    const stage = document.getElementById('sphere-stage');
+    if (!canvas || !stage) return -1;
     const rect = canvas.getBoundingClientRect();
-    const mx = clientX - rect.left;
-    const my = clientY - rect.top;
-    // Check front-to-back
-    const front = [...projected].sort((a, b) => b.z - a.z);
-    for (const p of front) {
-      if (Math.hypot(mx - p.sx, my - p.sy) <= p.r + 7) return p.idx;
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const W = stage.clientWidth || 640;
+    const H = stage.clientHeight || 480;
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const [nx, ny] = worldToScreen(nodes[i].x, nodes[i].y, W, H);
+      const r = nodes[i].r * Math.max(0.7, Math.min(1.55, Math.sqrt(camZoom))) + 7;
+      if (Math.hypot(sx - nx, sy - ny) <= r) return i;
     }
     return -1;
   }
 
-  function bindSphereEvents() {
+  function bindGraphEvents() {
     if (eventsBound) return;
     eventsBound = true;
     const stage = document.getElementById('sphere-stage');
     if (!stage) return;
 
     stage.addEventListener('pointerdown', e => {
-      dragging = true;
       ptrMoved = 0;
-      lastPtrX = e.clientX;
-      lastPtrY = e.clientY;
-      velX = 0; velY = 0;
+      ptrStartX = e.clientX;
+      ptrStartY = e.clientY;
+      const hit = hitTestNode(e.clientX, e.clientY);
+      if (hit >= 0) {
+        draggedNodeIdx = hit;
+        simAlpha = Math.max(simAlpha, 0.45);
+        stage.style.cursor = 'grabbing';
+      } else {
+        panning = true;
+        camStartX = camX;
+        camStartY = camY;
+        stage.style.cursor = 'grabbing';
+      }
       stage.setPointerCapture(e.pointerId);
     });
 
     stage.addEventListener('pointermove', e => {
-      if (dragging) {
-        const dx = e.clientX - lastPtrX;
-        const dy = e.clientY - lastPtrY;
-        ptrMoved += Math.hypot(dx, dy);
-        rotY += dx * 0.0085;
-        rotX = Math.max(-1.35, Math.min(1.35, rotX + dy * 0.0085));
-        velY = dx * 0.0055;
-        velX = dy * 0.0055;
-        lastPtrX = e.clientX;
-        lastPtrY = e.clientY;
+      const rect = stage.getBoundingClientRect();
+      const W = stage.clientWidth || 640;
+      const H = stage.clientHeight || 480;
+      if (draggedNodeIdx >= 0) {
+        ptrMoved += Math.hypot(e.clientX - ptrStartX, e.clientY - ptrStartY);
+        const [wx, wy] = screenToWorld(e.clientX - rect.left, e.clientY - rect.top, W, H);
+        nodes[draggedNodeIdx].x = wx;
+        nodes[draggedNodeIdx].y = wy;
+        simAlpha = Math.max(simAlpha, 0.45);
+      } else if (panning) {
+        const dx = e.clientX - ptrStartX;
+        const dy = e.clientY - ptrStartY;
+        ptrMoved = Math.hypot(dx, dy);
+        camX = camStartX - dx / camZoom;
+        camY = camStartY - dy / camZoom;
       } else {
-        hoveredIdx = hitTestSphere(e.clientX, e.clientY);
+        hoveredIdx = hitTestNode(e.clientX, e.clientY);
         stage.style.cursor = hoveredIdx >= 0 ? 'pointer' : 'grab';
       }
     });
 
-    const stopDrag = e => {
-      if (!dragging) return;
-      dragging = false;
-      if (ptrMoved < 6) {
-        const hit = hitTestSphere(e.clientX, e.clientY);
-        selectedIdx = hit;
-        renderSpotlight();
+    const endPtr = e => {
+      if (draggedNodeIdx >= 0) {
+        const clicked = draggedNodeIdx;
+        draggedNodeIdx = -1;
+        if (ptrMoved < 6) {
+          selectedIdx = selectedIdx === clicked ? -1 : clicked;
+          renderSpotlight();
+        }
+      } else if (panning) {
+        panning = false;
+        if (ptrMoved < 5) {
+          selectedIdx = -1;
+          renderSpotlight();
+        }
       }
+      stage.style.cursor = hoveredIdx >= 0 ? 'pointer' : 'grab';
       try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
     };
-    stage.addEventListener('pointerup', stopDrag);
-    stage.addEventListener('pointercancel', stopDrag);
+    stage.addEventListener('pointerup', endPtr);
+    stage.addEventListener('pointercancel', endPtr);
     stage.addEventListener('mouseleave', () => { hoveredIdx = -1; });
+
+    // Cursor-centered zoom (just like Obsidian!)
     stage.addEventListener('wheel', e => {
       e.preventDefault();
-      sphereZoom = Math.max(0.65, Math.min(2.1, sphereZoom * (e.deltaY < 0 ? 1.09 : 0.92)));
+      const rect = stage.getBoundingClientRect();
+      const W = stage.clientWidth || 640;
+      const H = stage.clientHeight || 480;
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const [wxBefore, wyBefore] = screenToWorld(sx, sy, W, H);
+      camZoom = Math.max(0.45, Math.min(3.4, camZoom * (e.deltaY < 0 ? 1.14 : 0.88)));
+      const [wxAfter, wyAfter] = screenToWorld(sx, sy, W, H);
+      camX += wxBefore - wxAfter;
+      camY += wyBefore - wyAfter;
     }, { passive: false });
 
-    const spinBtn = document.getElementById('sphere-spin-btn');
-    if (spinBtn) {
-      spinBtn.addEventListener('click', () => {
-        autoSpin = !autoSpin;
-        spinBtn.textContent = autoSpin ? '⏸ 暂停自转' : '▶ 开启自转';
-      });
-    }
-    const resetBtn = document.getElementById('sphere-reset-btn');
-    if (resetBtn) {
-      resetBtn.addEventListener('click', () => {
-        rotX = 0.28; rotY = 0.4; velX = 0; velY = 0; sphereZoom = 1.0; selectedIdx = -1;
-        renderSpotlight();
-      });
-    }
-    const expBtn = document.getElementById('sphere-export-btn');
-    if (expBtn) {
-      expBtn.addEventListener('click', () => {
-        const canvas = document.getElementById('sphere-canvas');
-        if (window.VRPng && canvas) window.VRPng.exportRawCanvas('3D 悬浮球面主播关系星图', 'vr_3d_relation_sphere.png', canvas);
-      });
-    }
+    const zIn = document.getElementById('graph-zoom-in');
+    const zOut = document.getElementById('graph-zoom-out');
+    const reheat = document.getElementById('graph-reheat-btn');
+    const resetBtn = document.getElementById('graph-reset-btn');
+    const expBtn = document.getElementById('graph-export-btn');
+    if (zIn) zIn.addEventListener('click', () => { camZoom = Math.min(3.4, camZoom * 1.28); });
+    if (zOut) zOut.addEventListener('click', () => { camZoom = Math.max(0.45, camZoom * 0.78); });
+    if (reheat) reheat.addEventListener('click', () => {
+      nodes.forEach(nd => { nd.vx += (Math.random() - 0.5) * 14; nd.vy += (Math.random() - 0.5) * 14; });
+      simAlpha = 0.85;
+    });
+    if (resetBtn) resetBtn.addEventListener('click', () => {
+      camX = 0; camY = 0; camZoom = 1.0; selectedIdx = -1;
+      renderSpotlight();
+    });
+    if (expBtn) expBtn.addEventListener('click', () => {
+      const canvas = document.getElementById('sphere-canvas');
+      if (window.VRPng && canvas) window.VRPng.exportRawCanvas('主播共现关系星图（2D力导向）', 'vr_2d_relation_graph.png', canvas);
+    });
   }
 
   // ==================== 2. INTERACTIVE SQUARIFIED TREEMAP ====================
   let tmMetric = 'dhi';
   let tmTileMap = new Map();
 
-  // Recursive binary partition producing balanced near-square Treemap rectangles
   function layoutTreemap(items, x, y, w, h, out) {
     if (!items.length || w <= 0 || h <= 0) return;
-    if (items.length === 1) {
-      out.push({ item: items[0], x, y, w, h });
-      return;
-    }
+    if (items.length === 1) { out.push({ item: items[0], x, y, w, h }); return; }
     const total = items.reduce((s, it) => s + it.val, 0) || 1;
     let acc = 0, split = 1;
     for (let i = 0; i < items.length - 1; i++) {
@@ -494,7 +514,6 @@ window.VRVisuals = (function () {
     const A = window.VRApp;
     const box = document.getElementById('treemap-box');
     if (!A || !A.state.DATA || !box) return;
-
     const W = box.clientWidth || 800;
     const H = box.clientHeight || 360;
     const valFn = r => ({ dhi: r.dhi, op: r.op, rm: r.rm, uv: r.uv }[tmMetric] || r.dhi);
@@ -549,10 +568,7 @@ window.VRVisuals = (function () {
     const el = document.getElementById('fancamp-bars');
     if (!A || !A.state.DATA || !el) return;
     const camps = (A.state.DATA.fan_camps || []).slice(0, 18);
-    if (!camps.length) {
-      el.innerHTML = `<div class="xs muted">暂无阵营数据</div>`;
-      return;
-    }
+    if (!camps.length) { el.innerHTML = `<div class="xs muted">暂无阵营数据</div>`; return; }
     const maxTot = Math.max(...camps.map(c => c.tot), 1);
     el.innerHTML = camps.map((c, idx) => {
       const wTotal = (100 * c.tot) / maxTot;
@@ -579,9 +595,9 @@ window.VRVisuals = (function () {
   }
 
   function render() {
-    if (!builtGraph) buildSphereGraph();
-    bindSphereEvents();
-    startSphereLoop();
+    if (!builtGraph) buildGraph();
+    bindGraphEvents();
+    startLoop();
     renderTreemap();
     renderFanCamps();
   }

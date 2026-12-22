@@ -293,7 +293,7 @@
     .wall-card:hover { border-color: var(--primary); transform: translateY(-1px); }
     .wall-card.selected { border-color: var(--primary); background: var(--primary-soft); }
 
-    /* Arena Scatter Plot + Zoom & Pan */
+    /* Arena Scatter Plot + Smooth Drag-Pan & Wheel Zoom */
     .arena-stage {
       position: relative;
       width: 100%;
@@ -304,10 +304,9 @@
       overflow: hidden;
       user-select: none;
       touch-action: none;
-      cursor: crosshair;
+      cursor: grab;
     }
-    .arena-stage.pan-mode { cursor: grab; }
-    .arena-stage.pan-mode.is-panning { cursor: grabbing; }
+    .arena-stage.is-panning { cursor: grabbing; }
     .arena-node {
       position: absolute;
       transform: translate(-50%, -50%);
@@ -1055,8 +1054,8 @@
         <section class="card card-pad stack-md">
           <div class="between">
             <div>
-              <h2>四象限对数竞技场（Arena · 支持框选与滚轮缩放）</h2>
-              <p class="xs muted">左键框选空白处可放大密集区，滚轮以鼠标为中心缩放；点选 2 个头像直接拉进斗虫台开战</p>
+              <h2>四象限对数竞技场（Arena · 滚轮缩放 &amp; 拖拽漫游）</h2>
+              <p class="xs muted">鼠标滚轮以指针为中心无级缩放，左键按住拖动画布像拖一块布自由漫游（空白处双击可放大）；点选 2 个头像直接拉进斗虫台</p>
             </div>
             <div class="row" style="gap:6px;">
               <button data-amode="users" class="btn btn-sm amode-btn active">吧友竞技场</button>
@@ -1081,17 +1080,15 @@
               <button id="arena-zoom-in" class="btn btn-sm" title="放大">＋</button>
               <button id="arena-zoom-out" class="btn btn-sm" title="缩小">－</button>
               <button id="arena-focus-dense" class="btn btn-sm" title="一键放大至头部密集区">🎯 聚焦密集区</button>
-              <button id="arena-pan-toggle" class="btn btn-sm" title="切换框选放大 / 拖拽平移">✋ 平移</button>
               <button id="arena-zoom-reset" class="btn btn-sm" title="重置视图">↺ <span id="arena-zoom-label" class="mono">1.0×</span></button>
             </div>
             <svg id="arena-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></svg>
             <div id="arena-nodes-layer" style="position:absolute;inset:0;pointer-events:none;"></div>
-            <div id="arena-zoom-box" class="arena-zoom-box hidden"></div>
           </div>
 
           <div class="between xs muted">
             <div id="arena-legend" class="row" style="gap:10px;"></div>
-            <span>交互：左键框选放大 · 滚轮定点缩放 · 右键/平移模式拖动画布 · 手机双指缩放</span>
+            <span>交互：滚轮定点缩放 · 左键拖动画布平移 · 双击放大 · 手机单指拖动/双指捏合</span>
           </div>
         </section>
       </main>
@@ -1200,17 +1197,19 @@
 
       <!-- ==================== TAB 7: VISUAL ATLAS (全景图谱) ==================== -->
       <main id="tab-structure" class="hidden stack-md">
-        <!-- 3D Spherical Co-Mention Network -->
+        <!-- Obsidian-Style 2D Force-Directed Graph View -->
         <section class="card card-pad stack-md">
           <div class="between">
             <div>
-              <h2>🌐 3D 悬浮球面主播关系星图（3D Spherical Network Graph）</h2>
-              <p class="xs muted">36 位核心主播悬浮于 3D 球面：点大小 = 讨论热度、颜色 = 期数家族、连线粗细 = 同帖/同楼共现频次；拖拽 360° 旋转、滚轮缩放、点击任意主播高亮其关联圈</p>
+              <h2>✨ 主播共现关系星图（Obsidian 风格 2D 力导向图谱）</h2>
+              <p class="xs muted">点大小 = 讨论热度、颜色 = 期数家族、连线粗细 = 共现频次；悬停/点击节点平滑点亮关联圈，按住节点可弹性拉扯整张关系网，空白处拖动平移、滚轮缩放</p>
             </div>
             <div class="row" style="gap:6px;">
-              <button id="sphere-spin-btn" class="btn btn-sm">⏸ 暂停自转</button>
-              <button id="sphere-reset-btn" class="btn btn-sm">↺ 重置视角</button>
-              <button id="sphere-export-btn" class="btn btn-sm">📤 导出星图</button>
+              <button id="graph-zoom-in" class="btn btn-sm" title="放大">＋</button>
+              <button id="graph-zoom-out" class="btn btn-sm" title="缩小">－</button>
+              <button id="graph-reheat-btn" class="btn btn-sm" title="重新激活力导向弹性排布">✨ 重排物理</button>
+              <button id="graph-reset-btn" class="btn btn-sm">↺ 重置视图</button>
+              <button id="graph-export-btn" class="btn btn-sm">📤 导出星图</button>
             </div>
           </div>
 
@@ -1219,7 +1218,7 @@
               <canvas id="sphere-canvas" style="width:100%;height:100%;display:block;"></canvas>
             </div>
             <div id="sphere-spotlight" class="sub-box stack-sm" style="display:flex;flex-direction:column;justify-content:space-between;">
-              <div class="xs muted">点击球面上任意主播节点，点亮她的共现社交圈并查看强关联排行。</div>
+              <div class="xs muted">点击星图中任意主播节点，点亮她的一度关联圈并查看强关联排行。</div>
             </div>
           </div>
           <div id="sphere-legend" class="row xs muted"></div>
@@ -1383,10 +1382,10 @@
     </div>
   </div>
 
-  <script src="./js/core.js?v=4" defer></script>
-  <script src="./js/arena.js?v=4" defer></script>
-  <script src="./js/battle.js?v=4" defer></script>
-  <script src="./js/visuals.js?v=4" defer></script>
-  <script src="./js/png.js?v=4" defer></script>
+  <script src="./js/core.js?v=5" defer></script>
+  <script src="./js/arena.js?v=5" defer></script>
+  <script src="./js/battle.js?v=5" defer></script>
+  <script src="./js/visuals.js?v=5" defer></script>
+  <script src="./js/png.js?v=5" defer></script>
 </body>
 </html>
