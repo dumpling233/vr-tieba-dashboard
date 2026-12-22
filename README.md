@@ -4,9 +4,10 @@
 
 - **在线看板**：https://dumpling233.github.io/vr-tieba-dashboard/
 - **实时数据**：
-  - `data.json`（看板前端动态加载，含主播榜单、每位主播热衷发言吧友 TOP 8 及活跃吧友 TOP 100）
+  - `data.json`（看板首屏轻量动态加载，含主播榜单、每位主播热衷发言吧友 TOP 8 及活跃吧友 TOP 100）
+  - `users_all.json`（按需懒加载全量索引，覆盖近 30 天内全部 4,700+ 名活跃吧友的 VR-UAI、30 天活跃轨迹与主播偏好）
   - `vr_dhi_rankings.csv`（全员主播 VR-DHI 完整指标表）
-  - `vr_uai_users.csv`（TOP 300 活跃吧友 VR-UAI 与主播偏好表）
+  - `vr_uai_users.csv`（全量活跃吧友 VR-UAI 与主播偏好表）
 
 ## 自动更新机制
 - **GitHub Actions**（`.github/workflows/update.yml`）：每日北京时间 `08:17` 自动触发，亦可在仓库 **Actions → Update VR-DHI Data → Run workflow** 手动立即刷新；

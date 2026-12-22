@@ -22,6 +22,7 @@ TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 SCHEMA_VERSION = 2
 CACHE_PATH = REPO_DIR / "cache" / "thread_store.json.gz"
 DATA_JSON_PATH = REPO_DIR / "data.json"
+USERS_ALL_JSON_PATH = REPO_DIR / "users_all.json"
 CSV_PATH = REPO_DIR / "vr_dhi_rankings.csv"
 USERS_CSV_PATH = REPO_DIR / "vr_uai_users.csv"
 
@@ -866,7 +867,7 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
         if not uid:
             continue
         total_msgs = ust["threads"] + ust["floors"] + ust["lzl"]
-        if total_msgs < 2:
+        if total_msgs < 1:
             continue
 
         u_info = users_reg.get(str(uid), [f"UID:{uid}", 0])
@@ -1019,8 +1020,12 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             r["role"] = "爆帖/深度产出型"
         elif r["active_days"] >= 26:
             r["role"] = "全月常驻核心"
-        else:
+        elif uai >= 25.0 or r["total_msgs"] >= 20:
             r["role"] = "高频活跃吧友"
+        elif r["total_msgs"] >= 5:
+            r["role"] = "常态参与吧友"
+        else:
+            r["role"] = "轻量围观吧友"
 
     user_rows.sort(key=lambda x: x["uai"], reverse=True)
     for idx, r in enumerate(user_rows, 1):
@@ -1296,7 +1301,8 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             "total_replies_raw_sum": sum(r["rep"] for r in month_threads),
             "total_views_raw_sum": sum(r["view"] for r in month_threads),
             "unique_active_uids": len(all_uids),
-            "qualified_users_count": len(user_rows),
+            "qualified_users_count": sum(1 for r in user_rows if r["total_msgs"] >= 2),
+            "all_users_count": len(user_rows),
             "mega_poll_threads_count": mega_poll_count,
             "daily_forum_threads": [daily_forum_threads[b] for b in range(30)],
             "daily_forum_replies": [daily_forum_replies[b] for b in range(30)],
@@ -1367,6 +1373,79 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
     return compact_payload, discussed, user_rows
 
 
+def build_users_all_payload(payload, user_rows):
+    """Build compact full-user search index (all active users in 30-day window)."""
+    streamer_list = ["综合/无明显单推"]
+    streamer_idx = {"综合/无明显单推": 0}
+    role_list = []
+    role_idx = {}
+    ptype_list = []
+    ptype_idx = {}
+
+    def get_idx(lst, mp, val):
+        i = mp.get(val)
+        if i is None:
+            i = len(lst)
+            lst.append(val)
+            mp[val] = i
+        return i
+
+    rows = []
+    for r in user_rows:
+        r_i = get_idx(role_list, role_idx, r["role"])
+        p_i = get_idx(ptype_list, ptype_idx, r["pref_type"])
+        ts_i = get_idx(streamer_list, streamer_idx, r["top_sid"])
+        prefs_c = [
+            [
+                get_idx(streamer_list, streamer_idx, p["id"]),
+                p["pct"],
+                p["op"],
+                p["exp"],
+                p["imp"],
+                p["sc"],
+                p["days"],
+            ]
+            for p in r["prefs"]
+        ]
+        # Sparse non-zero 30-day bins: [[dayIdx, val], ...]
+        daily_sp = [[i, v] for i, v in enumerate(r["daily"]) if v > 0]
+        hot_c = [[h["r"], h["v"], h["d"], h["t"]] for h in r["hot"]]
+        rows.append([
+            r["uid"],
+            r["name"],
+            r["lvl"],
+            r["rk"],
+            r["rn"],
+            r["uai"],
+            r["s_u"],
+            r["threads"],
+            r["floors"],
+            r["lzl"],
+            r["unique_tids"],
+            r["thread_replies_recv"],
+            r["agree_recv"],
+            r["active_days"],
+            r["tr7"],
+            r_i,
+            p_i,
+            ts_i,
+            r["top_share"],
+            prefs_c,
+            daily_sp,
+            hot_c,
+        ])
+
+    return {
+        "v": 1,
+        "updated_at": payload["window"]["updated_at"],
+        "total": len(rows),
+        "streamers": streamer_list,
+        "roles": role_list,
+        "ptypes": ptype_list,
+        "rows": rows,
+    }
+
+
 def write_outputs(payload, discussed, user_rows, store):
     CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(CACHE_PATH, "wt", encoding="utf-8") as gz:
@@ -1376,6 +1455,18 @@ def write_outputs(payload, discussed, user_rows, store):
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
+
+    users_all = build_users_all_payload(payload, user_rows)
+    # Write 1 user tuple per line so git delta compression stays minimal across daily runs
+    with open(USERS_ALL_JSON_PATH, "w", encoding="utf-8", newline="\n") as f:
+        meta_obj = {k: v for k, v in users_all.items() if k != "rows"}
+        header_json = json.dumps(meta_obj, ensure_ascii=False, separators=(",", ":"))[:-1]
+        f.write(header_json + ',"rows":[\n')
+        n_rows = len(users_all["rows"])
+        for idx, row in enumerate(users_all["rows"]):
+            comma = "," if idx + 1 < n_rows else ""
+            f.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + comma + "\n")
+        f.write("]}\n")
 
     cols = [
         ("rank_dhi", "DHI排名"), ("rank_naive", "朴素提及排名"), ("id", "主播"), ("en", "英文名"),
@@ -1398,7 +1489,7 @@ def write_outputs(payload, discussed, user_rows, store):
         for r in discussed:
             w.writerow([r.get(k, "") for k, _ in cols])
 
-    # Export Top 300 active users CSV
+    # Export ALL active users CSV
     u_header = [
         "UAI排名", "发言总量排名", "UID", "用户昵称", "贴吧等级", "VR-UAI综合活跃度",
         "发帖分", "回帖分", "跨帖广度分", "社区反响分", "持续分",
@@ -1409,7 +1500,7 @@ def write_outputs(payload, discussed, user_rows, store):
     with open(USERS_CSV_PATH, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(u_header)
-        for r in user_rows[:300]:
+        for r in user_rows:
             pref_str = " / ".join(f"{p['id']}({p['pct']}%)" for p in r["prefs"])
             w.writerow([
                 r["rk"], r["rn"], r["uid"], r["name"], r["lvl"], r["uai"],
@@ -1421,8 +1512,9 @@ def write_outputs(payload, discussed, user_rows, store):
 
     print(
         f"[OUT] Wrote data.json ({DATA_JSON_PATH.stat().st_size:,} B), "
+        f"users_all.json ({USERS_ALL_JSON_PATH.stat().st_size:,} B, {len(user_rows)} users), "
         f"vr_dhi_rankings.csv ({len(discussed)} streamers), "
-        f"vr_uai_users.csv ({min(len(user_rows), 300)}/{len(user_rows)} users), "
+        f"vr_uai_users.csv ({len(user_rows)} users), "
         f"cache/thread_store.json.gz ({CACHE_PATH.stat().st_size:,} B)",
         flush=True,
     )
@@ -1444,6 +1536,7 @@ def main():
     parser.add_argument("--concurrency", type=int, default=16, help="Concurrent get_posts requests")
     parser.add_argument("--seed-from", type=str, default="", help="Seed v2 cache from local threads_raw.jsonl + posts_full.jsonl dir")
     parser.add_argument("--seed-end-ts", type=int, default=0, help="Override end_ts when seeding")
+    parser.add_argument("--recompute-only", action="store_true", help="Recompute outputs from existing local cache without Tieba network fetch")
     args = parser.parse_args()
 
     roster = compile_roster()
@@ -1452,6 +1545,13 @@ def main():
     if args.seed_from:
         store = seed_store_from_local_raw(args.seed_from, roster, ext_roster, end_ts=args.seed_end_ts or None)
         payload, discussed, user_rows = compute_dashboard_outputs(store, roster, ext_roster, end_ts=args.seed_end_ts or None)
+        write_outputs(payload, discussed, user_rows, store)
+        return
+
+    if args.recompute_only:
+        store = load_cache()
+        end_ts = int(store.get("last_sync_ts") or time.time())
+        payload, discussed, user_rows = compute_dashboard_outputs(store, roster, ext_roster, end_ts=end_ts)
         write_outputs(payload, discussed, user_rows, store)
         return
 

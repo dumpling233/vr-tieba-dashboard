@@ -404,7 +404,7 @@
 
           <div class="between divider">
             <div class="scroll-row">
-              <button data-ufilter="all" class="btn btn-sm ufilter-btn active">全部 Top 100</button>
+              <button data-ufilter="all" class="btn btn-sm ufilter-btn active">全部吧友</button>
               <button data-ufilter="single" class="btn btn-sm ufilter-btn">铁血单推 (≥60%)</button>
               <button data-ufilter="core" class="btn btn-sm ufilter-btn">核心主推 (35–60%)</button>
               <button data-ufilter="multi" class="btn btn-sm ufilter-btn">多推泛看 (&lt;35%)</button>
@@ -415,13 +415,17 @@
               <select id="user-streamer-filter" title="按偏好主播筛选">
                 <option value="">按偏好主播筛选：全部</option>
               </select>
-              <input id="user-search-input" type="text" placeholder="搜索吧友昵称 / 偏好主播..." />
+              <input id="user-search-input" type="text" placeholder="搜索任意吧友昵称 / UID / 偏好主播..." />
             </div>
           </div>
         </section>
 
         <section class="master-detail">
           <div class="card" style="overflow:hidden;">
+            <div id="user-pool-bar" class="between xs muted" style="padding:10px 14px;border-bottom:1px solid var(--border-soft);background:var(--surface-2);">
+              <span id="user-pool-status">正在加载全量吧友索引...</span>
+              <button id="user-reset-filters" class="link-btn hidden">清空筛选</button>
+            </div>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -439,6 +443,9 @@
                 </thead>
                 <tbody id="user-tbody"></tbody>
               </table>
+            </div>
+            <div id="user-loadmore-wrap" class="hidden" style="padding:12px 14px;text-align:center;border-top:1px solid var(--border-soft);background:var(--surface-2);">
+              <button id="user-loadmore-btn" class="btn">加载更多 (+100)</button>
             </div>
           </div>
 
@@ -558,7 +565,7 @@
               <p class="xs muted">30 天活跃天数占比（60%）+ 时间均匀熵（40%），识别全月常驻核心成员。</p>
             </div>
           </div>
-          <p class="xs muted"><strong>主播偏好与热衷用户亲和分（Affinity Score）</strong>：每位用户对某位主播的亲和分 = <code>3.0 × 聚焦专帖权重 + 1.0 × 显式提及回复（楼中楼 0.7，投票帖 0.35）+ 0.5 × 单/双主角专帖内参与回复</code>；某主播占该用户总亲和分的比例即<strong>专注度 %</strong>（≥60% 记为“铁血单推型”，35%–60% 为“核心主推型”，&lt;35% 为“多推泛看型”）。注：亲和分反映发言投入度与关注强度，包含正面安利、整活讨论与节奏发言。</p>
+          <p class="xs muted"><strong>主播偏好与热衷用户亲和分（Affinity Score）</strong>：每位用户对某位主播的亲和分 = <code>3.0 × 聚焦专帖权重 + 1.0 × 显式提及回复（楼中楼 0.7，投票帖 0.35）+ 0.5 × 单/双主角专帖内参与回复</code>；某主播占该用户总亲和分的比例即<strong>专注度 %</strong>（≥60% 记为“铁血单推型”，35%–60% 为“核心主推型”，&lt;35% 为“多推泛看型”）。首页仅加载轻量的 <code>data.json</code>，切换至「活跃吧友榜」或点击任意主播热衷吧友时，按需懒加载全量索引 <code>users_all.json</code>，支持检索近 30 天内全部数千名发帖/回帖吧友。注：亲和分反映发言投入度与关注强度，包含正面安利、整活讨论与节奏发言。</p>
         </section>
       </main>
     </div>
@@ -587,6 +594,11 @@
     };
 
     let DATA = null;
+    let ALL_USERS = null;
+    let allUsersPromise = null;
+    let allUsersStatus = 'idle'; // idle | loading | ready | error
+    let cachedDynKey = '';
+    let cachedDynUsers = [];
     let weights = [25, 20, 25, 20, 10];
     let uWeights = [30, 25, 20, 15, 10];
     let activeFilter = 'all';
@@ -595,8 +607,10 @@
     let uFilter = 'all';
     let uStreamerFilter = '';
     let uSearchQuery = '';
+    let uDisplayLimit = 100;
     let selectedUid = 0;
     let trendSelected = [];
+    let currentTab = 'leaderboard';
 
     // Theme init
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -613,30 +627,123 @@
       return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     }
 
+    function getUserPool() {
+      return ALL_USERS || (DATA && DATA.active_users) || [];
+    }
+
+    function unpackUsersAll(raw) {
+      const S = raw.streamers || [];
+      const R = raw.roles || [];
+      const P = raw.ptypes || [];
+      return (raw.rows || []).map(row => {
+        const daily = new Array(30).fill(0);
+        const sp = row[20] || [];
+        for (let i = 0; i < sp.length; i++) {
+          const dIdx = sp[i][0];
+          if (dIdx >= 0 && dIdx < 30) daily[dIdx] = sp[i][1];
+        }
+        return {
+          uid: row[0],
+          name: row[1],
+          lvl: row[2],
+          rk: row[3],
+          rn: row[4],
+          uai: row[5],
+          s: row[6],
+          th: row[7],
+          fl: row[8],
+          lz: row[9],
+          tot: row[7] + row[8] + row[9],
+          tids: row[10],
+          repR: row[11],
+          agR: row[12],
+          days: row[13],
+          tr7: row[14],
+          role: R[row[15]] || '活跃吧友',
+          pType: P[row[16]] || '综合吃瓜/无特定偏好',
+          topS: S[row[17]] || '综合/无明显单推',
+          topP: row[18],
+          prefs: (row[19] || []).map(p => ({
+            id: S[p[0]] || '',
+            pct: p[1],
+            op: p[2],
+            exp: p[3],
+            imp: p[4],
+            sc: p[5],
+            days: p[6],
+          })),
+          daily,
+          hot: (row[21] || []).map(h => ({ r: h[0], v: h[1], d: h[2], t: h[3] })),
+        };
+      });
+    }
+
+    async function ensureAllUsersLoaded() {
+      if (ALL_USERS) return ALL_USERS;
+      if (allUsersPromise) return allUsersPromise;
+      allUsersStatus = 'loading';
+      if (currentTab === 'users') renderUsersLeaderboard();
+      const ver = encodeURIComponent((DATA && DATA.window && DATA.window.updated_at) || Date.now());
+      allUsersPromise = fetch('./users_all.json?v=' + ver, { cache: 'no-store' })
+        .then(resp => {
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          return resp.json();
+        })
+        .then(raw => {
+          ALL_USERS = unpackUsersAll(raw);
+          allUsersStatus = 'ready';
+          cachedDynKey = '';
+          if (currentTab === 'users') renderUsersLeaderboard();
+          return ALL_USERS;
+        })
+        .catch(() => {
+          allUsersStatus = 'error';
+          allUsersPromise = null;
+          if (currentTab === 'users') renderUsersLeaderboard();
+          return (DATA && DATA.active_users) || [];
+        });
+      return allUsersPromise;
+    }
+
     function switchTab(target) {
+      currentTab = target;
       document.querySelectorAll('.tab-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.tab === target);
       });
       ['leaderboard', 'users', 'trends', 'structure', 'method'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== target);
       });
-      if (target === 'users') renderUsersLeaderboard();
+      if (target === 'users') {
+        renderUsersLeaderboard();
+        ensureAllUsersLoaded();
+      }
       if (target === 'trends') renderTrendsTab();
       if (target === 'structure') renderStructureTab();
     }
 
-    function jumpToUser(uid) {
-      if (!DATA || !DATA.active_users) return;
-      const found = DATA.active_users.find(u => u.uid === uid);
+    async function jumpToUser(uid) {
+      if (!DATA) return;
+      switchTab('users');
+      await ensureAllUsersLoaded();
+      const pool = getUserPool();
+      const found = pool.find(u => u.uid === uid);
       if (!found) return;
       uFilter = 'all';
       uStreamerFilter = '';
-      uSearchQuery = '';
+      uDisplayLimit = 100;
       document.getElementById('user-streamer-filter').value = '';
-      document.getElementById('user-search-input').value = '';
       document.querySelectorAll('.ufilter-btn').forEach(b => b.classList.toggle('active', b.dataset.ufilter === 'all'));
+      const dynRows = computeDynamicUsers();
+      const pos = dynRows.findIndex(u => u.uid === uid);
+      if (pos >= 100) {
+        uSearchQuery = found.name;
+        document.getElementById('user-search-input').value = found.name;
+      } else {
+        uSearchQuery = '';
+        document.getElementById('user-search-input').value = '';
+      }
       selectedUid = uid;
-      switchTab('users');
+      renderUsersLeaderboard();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -701,10 +808,10 @@
         document.getElementById('kpi-topu-sub').textContent = `${topU.th}帖 / ${topU.fl + topU.lz}回 · 偏${topU.topS}(${topU.topP}%)`;
       }
 
-      // Populate streamer filter dropdown in Users tab
+      // Populate streamer filter dropdown in Users tab (all Top 60 ranked streamers)
       const sel = document.getElementById('user-streamer-filter');
       sel.innerHTML = '<option value="">按偏好主播筛选：全部</option>' +
-        DATA.rankings.slice(0, 40).map(r => `<option value="${esc(r.id)}">${esc(r.id)} (${esc(r.gen)})</option>`).join('');
+        DATA.rankings.map(r => `<option value="${esc(r.id)}">${esc(r.id)} (${esc(r.gen)})</option>`).join('');
 
       const labels = w.date_labels || [];
       if (labels.length >= 2) {
@@ -847,18 +954,16 @@
         </div>
       `).join('');
 
-      const top100UidSet = new Set((DATA.active_users || []).map(u => u.uid));
       const fans = r.fans || [];
       const maxFanSc = fans.length ? Math.max(...fans.map(f => f.sc), 1) : 1;
       const fansHtml = fans.length
         ? fans.map((f, idx) => {
-            const inTop100 = top100UidSet.has(f.uid);
             const focusCol = f.focus >= 60 ? 'var(--c1)' : f.focus >= 35 ? 'var(--c3)' : 'var(--muted)';
             const uaiTag = f.u_rk > 0
               ? `<span class="muted mono" style="font-size:11px;">全吧#${f.u_rk}</span>`
               : '';
             return `
-              <div class="fan-row ${inTop100 ? 'clickable' : ''}" data-fuid="${inTop100 ? f.uid : ''}" title="${inTop100 ? '点击跳转到活跃吧友榜查看该用户完整画像' : '该用户位于全吧活跃前100以外'}">
+              <div class="fan-row clickable" data-fuid="${f.uid}" title="点击跳转到活跃吧友榜查看该用户完整画像">
                 <div class="between xs">
                   <div class="row" style="gap:5px;">
                     <span class="mono muted" style="font-weight:700;width:16px;">${idx + 1}.</span>
@@ -874,7 +979,7 @@
                 <div class="bar-track-sm" style="margin:5px 0 4px;">
                   <div class="bar-fill" style="width:${(100 * f.sc / maxFanSc).toFixed(1)}%;background:${idx === 0 ? 'var(--c1)' : 'var(--c2)'}"></div>
                 </div>
-                <div class="xs muted mono">专帖 ${f.op} · 显提及 ${f.exp} · 隐参与 ${f.imp} · 活跃 ${f.days}天${inTop100 ? ' · 点击看画像 →' : ''}</div>
+                <div class="xs muted mono">专帖 ${f.op} · 显提及 ${f.exp} · 隐参与 ${f.imp} · 活跃 ${f.days}天 · 点击看画像 →</div>
               </div>
             `;
           }).join('')
@@ -968,14 +1073,19 @@
 
     // ==================== ACTIVE USERS LEADERBOARD (VR-UAI) ====================
     function computeDynamicUsers() {
+      const pool = getUserPool();
+      const key = (ALL_USERS ? 'ALL:' : 'TOP:') + pool.length + ':' + uWeights.join(',');
+      if (key === cachedDynKey && cachedDynUsers.length) return cachedDynUsers;
       const wSum = uWeights.reduce((a, b) => a + b, 0) || 1;
       const wn = uWeights.map(w => w / wSum);
-      const rows = (DATA.active_users || []).map(u => {
+      const rows = pool.map(u => {
         const dyn = u.s.reduce((acc, v, i) => acc + v * wn[i], 0);
         return { ...u, dyn: Math.round(dyn * 100) / 100 };
       });
-      rows.sort((a, b) => b.dyn - a.dyn);
-      rows.forEach((u, idx) => { u.dynRk = idx + 1; });
+      rows.sort((a, b) => b.dyn - a.dyn || a.rk - b.rk);
+      for (let i = 0; i < rows.length; i++) rows[i].dynRk = i + 1;
+      cachedDynKey = key;
+      cachedDynUsers = rows;
       return rows;
     }
 
@@ -992,60 +1102,92 @@
       if (uSearchQuery) {
         const q = uSearchQuery.toLowerCase();
         const prefHit = (u.prefs || []).some(p => p.id.toLowerCase().includes(q));
-        if (!u.name.toLowerCase().includes(q) && !u.topS.toLowerCase().includes(q) && !prefHit) return false;
+        if (!u.name.toLowerCase().includes(q) && !String(u.uid).includes(q) && !u.topS.toLowerCase().includes(q) && !prefHit) return false;
       }
       return true;
     }
 
     function renderUsersLeaderboard() {
-      if (!DATA || !DATA.active_users) return;
+      if (!DATA) return;
       const rows = computeDynamicUsers();
       const filtered = rows.filter(matchesUserFilter);
+      const visible = filtered.slice(0, uDisplayLimit);
       const tbody = document.getElementById('user-tbody');
 
-      tbody.innerHTML = filtered.map(u => {
-        const delta = u.rn - u.dynRk;
-        const deltaHtml = delta > 0
-          ? `<span style="color:var(--success)">+${delta}</span>`
-          : delta < 0
-            ? `<span style="color:var(--error)">${delta}</span>`
-            : `<span class="muted">0</span>`;
-        const focusCol = u.topP >= 60 ? 'var(--c1)' : u.topP >= 35 ? 'var(--c3)' : 'var(--muted)';
-        return `
-          <tr data-uid="${u.uid}" class="${u.uid === selectedUid ? 'selected' : ''}">
-            <td class="mono"><strong>${u.dynRk}</strong> <span class="xs">${deltaHtml}</span></td>
-            <td>
-              <strong>${esc(u.name)}</strong>
-              ${u.lvl ? `<span class="muted mono" style="margin-left:4px;font-size:11px;">Lv.${u.lvl}</span>` : ''}
-            </td>
-            <td>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, u.dyn)}%;background:${tierColor(u.dyn)}"></div></div>
-                <span class="mono" style="font-weight:700;width:40px;text-align:right;">${u.dyn.toFixed(1)}</span>
-              </div>
-            </td>
-            <td class="num mono">${u.th}</td>
-            <td class="num mono">${(u.fl + u.lz).toLocaleString()}</td>
-            <td class="num mono">${u.tids}</td>
-            <td class="num mono">${u.days}</td>
-            <td>
-              <span style="font-weight:600;">${esc(u.topS)}</span>
-              <span class="mono xs" style="margin-left:4px;color:${focusCol};">${u.topP}%</span>
-            </td>
-            <td class="muted">${esc(u.pType)}</td>
-          </tr>
-        `;
-      }).join('');
+      const statusEl = document.getElementById('user-pool-status');
+      const resetEl = document.getElementById('user-reset-filters');
+      const hasActiveFilter = uFilter !== 'all' || Boolean(uStreamerFilter) || Boolean(uSearchQuery);
+      resetEl.classList.toggle('hidden', !hasActiveFilter);
 
-      tbody.querySelectorAll('tr').forEach(tr => {
+      if (allUsersStatus === 'loading') {
+        const totalHint = (DATA.corpus && (DATA.corpus.all_users_count || DATA.corpus.unique_active_uids)) || rows.length;
+        statusEl.textContent = `正在按需加载全量 ${totalHint.toLocaleString()} 名活跃吧友索引（先展示前 ${rows.length} 名）…`;
+      } else if (allUsersStatus === 'ready') {
+        statusEl.textContent = `全量索引已就绪：共 ${rows.length.toLocaleString()} 名吧友可检索 · 当前命中 ${filtered.length.toLocaleString()} 人，展示前 ${visible.length} 名`;
+      } else if (allUsersStatus === 'error') {
+        statusEl.textContent = `全量索引加载失败，当前展示前 ${rows.length} 名活跃吧友`;
+      } else {
+        statusEl.textContent = `当前展示前 ${visible.length} / ${filtered.length} 名活跃吧友`;
+      }
+
+      if (!visible.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:28px 12px;">未找到匹配的吧友，可尝试输入昵称关键词、贴吧 UID 或切换筛选条件</td></tr>`;
+      } else {
+        tbody.innerHTML = visible.map(u => {
+          const delta = u.rn - u.dynRk;
+          const deltaHtml = delta > 0
+            ? `<span style="color:var(--success)">+${delta}</span>`
+            : delta < 0
+              ? `<span style="color:var(--error)">${delta}</span>`
+              : `<span class="muted">0</span>`;
+          const focusCol = u.topP >= 60 ? 'var(--c1)' : u.topP >= 35 ? 'var(--c3)' : 'var(--muted)';
+          const prefDisp = u.topP > 0
+            ? `<span style="font-weight:600;">${esc(u.topS)}</span><span class="mono xs" style="margin-left:4px;color:${focusCol};">${u.topP}%</span>`
+            : `<span class="muted">${esc(u.topS)}</span>`;
+          return `
+            <tr data-uid="${u.uid}" class="${u.uid === selectedUid ? 'selected' : ''}">
+              <td class="mono"><strong>${u.dynRk}</strong> <span class="xs">${deltaHtml}</span></td>
+              <td>
+                <strong>${esc(u.name)}</strong>
+                ${u.lvl ? `<span class="muted mono" style="margin-left:4px;font-size:11px;">Lv.${u.lvl}</span>` : ''}
+              </td>
+              <td>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, u.dyn)}%;background:${tierColor(u.dyn)}"></div></div>
+                  <span class="mono" style="font-weight:700;width:40px;text-align:right;">${u.dyn.toFixed(1)}</span>
+                </div>
+              </td>
+              <td class="num mono">${u.th}</td>
+              <td class="num mono">${(u.fl + u.lz).toLocaleString()}</td>
+              <td class="num mono">${u.tids}</td>
+              <td class="num mono">${u.days}</td>
+              <td>${prefDisp}</td>
+              <td class="muted">${esc(u.pType)}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const moreWrap = document.getElementById('user-loadmore-wrap');
+      const moreBtn = document.getElementById('user-loadmore-btn');
+      const remaining = filtered.length - visible.length;
+      if (remaining > 0) {
+        moreWrap.classList.remove('hidden');
+        moreBtn.textContent = `加载更多 (+100 · 剩余 ${remaining.toLocaleString()} 人)`;
+      } else {
+        moreWrap.classList.add('hidden');
+      }
+
+      tbody.querySelectorAll('tr[data-uid]').forEach(tr => {
         tr.addEventListener('click', () => {
           selectedUid = Number(tr.dataset.uid);
           renderUsersLeaderboard();
-          renderUserDetail(rows.find(x => x.uid === selectedUid) || rows[0]);
+          const chosen = rows.find(x => x.uid === selectedUid) || visible[0] || rows[0];
+          if (chosen) renderUserDetail(chosen);
         });
       });
 
-      const current = rows.find(x => x.uid === selectedUid) || filtered[0] || rows[0];
+      const current = filtered.find(x => x.uid === selectedUid) || visible[0] || rows.find(x => x.uid === selectedUid) || rows[0];
       if (current) renderUserDetail(current);
     }
 
@@ -1093,7 +1235,7 @@
               <strong style="font-size:17px;">${esc(u.name)}</strong>
               ${u.lvl ? `<span class="badge mono">Lv.${u.lvl}</span>` : ''}
             </div>
-            <div class="xs muted" style="margin-top:3px;">${esc(u.role)} · ${esc(u.pType)}</div>
+            <div class="xs muted" style="margin-top:3px;">${esc(u.role)} · ${esc(u.pType)} · <span class="mono">UID:${u.uid}</span></div>
           </div>
           <div style="text-align:right;">
             <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(u.dyn)}">${u.dyn.toFixed(2)}</div>
@@ -1349,17 +1491,37 @@
     document.querySelectorAll('.ufilter-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         uFilter = btn.dataset.ufilter;
+        uDisplayLimit = 100;
         document.querySelectorAll('.ufilter-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
+        ensureAllUsersLoaded();
         renderUsersLeaderboard();
       });
     });
     document.getElementById('user-streamer-filter').addEventListener('change', e => {
       uStreamerFilter = e.target.value;
+      uDisplayLimit = 100;
+      ensureAllUsersLoaded();
       renderUsersLeaderboard();
     });
     document.getElementById('user-search-input').addEventListener('input', e => {
       uSearchQuery = e.target.value.trim();
+      uDisplayLimit = 100;
+      ensureAllUsersLoaded();
+      renderUsersLeaderboard();
+    });
+    document.getElementById('user-loadmore-btn').addEventListener('click', () => {
+      uDisplayLimit += 100;
+      renderUsersLeaderboard();
+    });
+    document.getElementById('user-reset-filters').addEventListener('click', () => {
+      uFilter = 'all';
+      uStreamerFilter = '';
+      uSearchQuery = '';
+      uDisplayLimit = 100;
+      document.getElementById('user-streamer-filter').value = '';
+      document.getElementById('user-search-input').value = '';
+      document.querySelectorAll('.ufilter-btn').forEach(b => b.classList.toggle('active', b.dataset.ufilter === 'all'));
       renderUsersLeaderboard();
     });
 
