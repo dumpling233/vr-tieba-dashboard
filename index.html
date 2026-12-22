@@ -213,6 +213,9 @@
     .fan-row.clickable:hover { border-color: var(--primary); background: var(--primary-soft); }
     .scroll-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
     svg text { font-size: 12px; fill: var(--muted); }
+    .radar-label { font-size: 11.5px; fill: var(--fg); font-weight: 500; }
+    .radar-val { font-size: 11.5px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .radar-tick { font-size: 9px; fill: var(--muted); opacity: 0.72; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
     .footer {
       text-align: center;
       padding-top: 16px;
@@ -422,7 +425,7 @@
 
         <section class="master-detail">
           <div class="card" style="overflow:hidden;">
-            <div id="user-pool-bar" class="between xs muted" style="padding:10px 14px;border-bottom:1px solid var(--border-soft);background:var(--surface-2);">
+            <div id="user-pool-bar" class="between xs muted" style="padding:10px 14px;border-bottom:1px solid var(--border-soft);background:var(--bg);">
               <span id="user-pool-status">正在加载全量吧友索引...</span>
               <button id="user-reset-filters" class="link-btn hidden">清空筛选</button>
             </div>
@@ -444,7 +447,7 @@
                 <tbody id="user-tbody"></tbody>
               </table>
             </div>
-            <div id="user-loadmore-wrap" class="hidden" style="padding:12px 14px;text-align:center;border-top:1px solid var(--border-soft);background:var(--surface-2);">
+            <div id="user-loadmore-wrap" class="hidden" style="padding:12px 14px;text-align:center;border-top:1px solid var(--border-soft);background:var(--bg);">
               <button id="user-loadmore-btn" class="btn">加载更多 (+100)</button>
             </div>
           </div>
@@ -835,6 +838,81 @@
       return 'var(--muted)';
     }
 
+    function renderRadarSVG(values, labels, accentVar, curWeights) {
+      const W = 340, H = 226, cx = 170, cy = 117, R = 68;
+      const n = 5;
+      const wSum = (curWeights || []).reduce((a, b) => a + b, 0) || 1;
+      const pt = (i, ratio) => {
+        const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        return [cx + Math.cos(ang) * R * ratio, cy + Math.sin(ang) * R * ratio];
+      };
+
+      // Concentric pentagon grid rings (25, 50, 75, 100)
+      const levels = [1.0, 0.75, 0.5, 0.25];
+      const ringsSvg = levels.map((lv, idx) => {
+        const pts = Array.from({ length: n }, (_, i) => pt(i, lv).map(v => v.toFixed(1)).join(',')).join(' ');
+        const isOuter = idx === 0;
+        const fill = isOuter ? 'var(--card)' : 'none';
+        const dash = isOuter ? '' : ' stroke-dasharray="2.5,2.5"';
+        return `<polygon points="${pts}" fill="${fill}" stroke="var(--border)" stroke-width="${isOuter ? 1.1 : 0.9}"${dash} />`;
+      }).join('');
+
+      // Radial axis spokes
+      const spokesSvg = Array.from({ length: n }, (_, i) => {
+        const [x, y] = pt(i, 1.0);
+        return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="0.9" opacity="0.8" />`;
+      }).join('');
+
+      // Scale ticks along top vertical axis
+      const ticksSvg = [50, 100].map(t => {
+        const y = cy - R * (t / 100) + 3;
+        return `<text x="${cx + 4}" y="${y.toFixed(1)}" class="radar-tick">${t}</text>`;
+      }).join('');
+
+      // Data polygon & vertices
+      const dataPts = values.map((v, i) => pt(i, Math.max(0, Math.min(100, Number(v) || 0)) / 100));
+      const polyStr = dataPts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+      const dotsSvg = dataPts.map((p, i) => {
+        const val = Number(values[i] || 0);
+        const wPct = curWeights ? Math.round((100 * curWeights[i]) / wSum) : 20;
+        return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.8" fill="${CHART_COLORS[i % CHART_COLORS.length]}" stroke="var(--card)" stroke-width="1.5"><title>${esc(labels[i])}（当前权重 ${wPct}%）：${val.toFixed(1)} / 100</title></circle>`;
+      }).join('');
+
+      // Labels & numeric scores around the 5 vertices
+      const labelPos = [
+        { x: cx,       ny: 18,  vy: 33,  anchor: 'middle' },
+        { x: 245,      ny: 91,  vy: 106, anchor: 'start'  },
+        { x: 215,      ny: 192, vy: 207, anchor: 'start'  },
+        { x: 125,      ny: 192, vy: 207, anchor: 'end'    },
+        { x: 95,       ny: 91,  vy: 106, anchor: 'end'    },
+      ];
+      const labelsSvg = labels.map((name, i) => {
+        const lp = labelPos[i];
+        const val = Number(values[i] || 0);
+        const wPct = curWeights ? Math.round((100 * curWeights[i]) / wSum) : 20;
+        return `
+          <g>
+            <title>${esc(name)}（当前权重 ${wPct}%）：${val.toFixed(1)} / 100</title>
+            <text x="${lp.x}" y="${lp.ny}" text-anchor="${lp.anchor}" class="radar-label">${esc(name)}</text>
+            <text x="${lp.x}" y="${lp.vy}" text-anchor="${lp.anchor}" class="radar-val" style="fill:${CHART_COLORS[i % CHART_COLORS.length]}">${val.toFixed(1)}</text>
+          </g>
+        `;
+      }).join('');
+
+      return `
+        <div class="sub-box" style="padding:8px 4px 4px;">
+          <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto;">
+            ${ringsSvg}
+            ${spokesSvg}
+            ${ticksSvg}
+            <polygon points="${polyStr}" fill="${accentVar}" fill-opacity="0.22" stroke="${accentVar}" stroke-width="2.2" stroke-linejoin="round" />
+            ${dotsSvg}
+            ${labelsSvg}
+          </svg>
+        </div>
+      `;
+    }
+
     function renderSparklineSVG(daily, strokeVar) {
       const col = strokeVar || 'var(--c1)';
       const W = 320, H = 90, padL = 8, padR = 8, padT = 10, padB = 20;
@@ -944,15 +1022,7 @@
 
     function renderDetail(r) {
       const el = document.getElementById('detail-content');
-      const dimBars = r.s.map((val, i) => `
-        <div class="stack-sm" style="gap:4px;">
-          <div class="between xs">
-            <span class="muted">${DIM_NAMES[i]}</span>
-            <span class="mono" style="font-weight:600">${val.toFixed(1)}</span>
-          </div>
-          <div class="bar-track-sm"><div class="bar-fill" style="width:${val}%;background:${CHART_COLORS[i]}"></div></div>
-        </div>
-      `).join('');
+      const radarHtml = renderRadarSVG(r.s, DIM_NAMES, 'var(--c1)', weights);
 
       const fans = r.fans || [];
       const maxFanSc = fans.length ? Math.max(...fans.map(f => f.sc), 1) : 1;
@@ -1029,8 +1099,11 @@
         </div>
 
         <div class="stack-sm">
-          <div class="xs" style="font-weight:600;">五维分项拆解（0–100）</div>
-          ${dimBars}
+          <div class="between xs">
+            <span style="font-weight:600;">五维分项雷达图（0–100）</span>
+            <span class="muted">悬浮节点看当前权重</span>
+          </div>
+          ${radarHtml}
         </div>
 
         <div class="stack-sm">
@@ -1193,15 +1266,7 @@
 
     function renderUserDetail(u) {
       const el = document.getElementById('user-detail-content');
-      const dimBars = u.s.map((val, i) => `
-        <div class="stack-sm" style="gap:4px;">
-          <div class="between xs">
-            <span class="muted">${UDIM_NAMES[i]}</span>
-            <span class="mono" style="font-weight:600">${val.toFixed(1)}</span>
-          </div>
-          <div class="bar-track-sm"><div class="bar-fill" style="width:${val}%;background:${CHART_COLORS[i]}"></div></div>
-        </div>
-      `).join('');
+      const uRadarHtml = renderRadarSVG(u.s, UDIM_NAMES, 'var(--c3)', uWeights);
 
       const prefs = u.prefs || [];
       const prefsHtml = prefs.length
@@ -1267,8 +1332,11 @@
         </div>
 
         <div class="stack-sm">
-          <div class="xs" style="font-weight:600;">五维活跃度分项（0–100）</div>
-          ${dimBars}
+          <div class="between xs">
+            <span style="font-weight:600;">五维活跃度雷达图（0–100）</span>
+            <span class="muted">悬浮节点看当前权重</span>
+          </div>
+          ${uRadarHtml}
         </div>
 
         <div class="stack-sm">
