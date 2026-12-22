@@ -51,6 +51,11 @@
       --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
     }
     * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: clip;
+    }
     body {
       margin: 0;
       padding: 0;
@@ -61,7 +66,7 @@
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
+    .container { width: 100%; max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
     .stack-lg > * + * { margin-top: 18px; }
     .stack-md > * + * { margin-top: 12px; }
     .stack-sm > * + * { margin-top: 8px; }
@@ -70,6 +75,8 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       box-shadow: var(--shadow);
+      min-width: 0;
+      max-width: 100%;
     }
     .card-pad { padding: 16px; }
     .header {
@@ -80,6 +87,22 @@
       gap: 12px;
       padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
+      min-width: 0;
+      max-width: 100%;
+    }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .header-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
     }
     .badge {
       display: inline-flex;
@@ -112,8 +135,8 @@
     h2 { margin: 0; font-size: 15px; font-weight: 600; }
     h3 { margin: 0; font-size: 14px; font-weight: 600; }
     p { margin: 0; }
-    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+    .between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; max-width: 100%; }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -148,18 +171,51 @@
     .two-col { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; }
     .ext-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .mini-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .filter-search-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .mobile-list { display: none; }
+    .mobile-only-bar { display: none; }
+    .trend-chips-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 
     @media (max-width: 1024px) {
-      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+      .kpi-grid > .card:nth-child(-n+3) { grid-column: span 2; }
+      .kpi-grid > .card:nth-child(n+4) { grid-column: span 3; }
       .slider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .master-detail, .two-col { grid-template-columns: 1fr; }
+      .master-detail, .two-col { grid-template-columns: minmax(0, 1fr); }
+      .detail-sticky { display: none; }
+      .mobile-only-bar { display: flex; }
       .ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
+    @media (max-width: 768px) {
+      .desktop-table-wrap { display: none; }
+      .mobile-list { display: block; }
+    }
     @media (max-width: 640px) {
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .container { padding: 12px 12px 28px; }
+      .stack-lg > * + * { margin-top: 12px; }
+      .stack-md > * + * { margin-top: 10px; }
+      .card-pad { padding: 12px; }
+      .header { padding-bottom: 12px; gap: 10px; }
+      .header-actions { width: 100%; gap: 8px; }
+      .header-tabs { width: 100%; }
+      .header-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 6px; }
+      .header-tools .btn { justify-content: center; padding: 6px 8px; }
+      .kpi-grid { gap: 8px; }
+      .kpi-grid > .card { padding: 10px; }
+      .kpi-val { font-size: 15px !important; line-height: 1.25; }
+      .kpi-grid .xs { font-size: 11px; line-height: 1.35; }
       .slider-grid { grid-template-columns: 1fr; }
-      .ext-grid { grid-template-columns: 1fr; }
-      h1 { font-size: 18px; }
+      .preset-row { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; width: 100%; padding-bottom: 2px; }
+      .preset-row::-webkit-scrollbar { display: none; }
+      .filter-search-wrap { width: 100%; flex-direction: column; align-items: stretch; }
+      .filter-search-wrap input[type="text"],
+      .filter-search-wrap select { width: 100%; font-size: 14px; padding: 8px 10px; }
+      .trend-chips-bar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
+      .trend-chips-bar::-webkit-scrollbar { display: none; }
+      .ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .mini-grid { gap: 6px; }
+      .mini-grid .sub-box { padding: 7px 6px; }
+      h1 { font-size: 17px; }
     }
 
     .kpi-val { font-size: 19px; font-weight: 700; margin: 2px 0; }
@@ -211,7 +267,126 @@
     }
     .fan-row.clickable { cursor: pointer; }
     .fan-row.clickable:hover { border-color: var(--primary); background: var(--primary-soft); }
-    .scroll-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+    .scroll-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; max-width: 100%; min-width: 0; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
+    .scroll-row::-webkit-scrollbar { display: none; }
+
+    /* Mobile List Cards */
+    .m-row {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border-soft);
+      cursor: pointer;
+      transition: background 0.12s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .m-row:last-child { border-bottom: none; }
+    .m-row:active, .m-row.selected { background: var(--primary-soft); }
+    .m-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+    .m-row-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+    .m-rk { font-size: 13px; font-weight: 700; min-width: 20px; text-align: right; flex-shrink: 0; }
+    .m-delta { font-size: 11px; min-width: 22px; flex-shrink: 0; }
+    .m-name {
+      font-size: 14px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .m-gen {
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--card-subtle);
+      padding: 1px 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .m-row-score { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .m-score-num { font-size: 16px; font-weight: 700; }
+    .m-chev { color: var(--muted); font-size: 16px; line-height: 1; }
+    .m-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .m-metrics > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .m-metrics b { color: var(--fg); font-weight: 600; }
+    .m-row-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      font-size: 11.5px;
+    }
+    .m-tag {
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      padding: 1px 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    /* Mobile Bottom-Sheet Detail Drawer */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      backdrop-filter: blur(2px);
+    }
+    .sheet {
+      width: 100%;
+      max-width: 640px;
+      max-height: 88vh;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sheet-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      background: var(--card);
+      flex-shrink: 0;
+    }
+    .sheet-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border);
+    }
+    .sheet-body {
+      padding: 14px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      flex: 1;
+    }
     svg text { font-size: 12px; fill: var(--muted); }
     .radar-label { font-size: 11.5px; fill: var(--fg); font-weight: 500; }
     .radar-val { font-size: 11.5px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
@@ -243,17 +418,19 @@
         <h1>vr信吧 主播热度与活跃吧友看板（VR-DHI &amp; VR-UAI）</h1>
         <p class="xs muted">全量追踪 VirtuaReal 主播讨论热度（VR-DHI）、高活跃吧友画像与主播偏好（VR-UAI），支持主播与热衷吧友双向联动下钻</p>
       </div>
-      <div class="row">
-        <div class="scroll-row">
+      <div class="header-actions">
+        <div class="scroll-row header-tabs">
           <button data-tab="leaderboard" class="btn tab-btn active">主播热度榜</button>
           <button data-tab="users" class="btn tab-btn">活跃吧友榜</button>
           <button data-tab="trends" class="btn tab-btn">30天趋势</button>
           <button data-tab="structure" class="btn tab-btn">代际与共现</button>
           <button data-tab="method" class="btn tab-btn">指标说明</button>
         </div>
-        <a href="./vr_dhi_rankings.csv" download="vr_dhi_rankings.csv" class="btn">主播 CSV</a>
-        <a href="./vr_uai_users.csv" download="vr_uai_users.csv" class="btn">吧友 CSV</a>
-        <button id="theme-toggle" class="btn" title="切换浅色/深色主题">切换主题</button>
+        <div class="header-tools">
+          <a href="./vr_dhi_rankings.csv" download="vr_dhi_rankings.csv" class="btn">主播 CSV</a>
+          <a href="./vr_uai_users.csv" download="vr_uai_users.csv" class="btn">吧友 CSV</a>
+          <button id="theme-toggle" class="btn" title="切换浅色/深色主题">切换主题</button>
+        </div>
       </div>
     </header>
 
@@ -292,15 +469,17 @@
       <!-- ==================== TAB 1: STREAMERS (VR-DHI) ==================== -->
       <main id="tab-leaderboard" class="stack-md">
         <section class="card card-pad stack-md">
-          <div class="between">
-            <div class="row">
+          <div class="stack-sm">
+            <div class="between">
               <span class="xs" style="font-weight:600;">主播热度权重实验室（VR-DHI）</span>
+              <button id="toggle-sliders" class="link-btn">展开 / 收起滑块</button>
+            </div>
+            <div class="scroll-row preset-row">
               <button data-preset="default" class="btn btn-sm preset-btn active">默认 VR-DHI</button>
               <button data-preset="entropy" class="btn btn-sm preset-btn">客观熵权法</button>
               <button data-preset="audience" class="btn btn-sm preset-btn">人群共识优先</button>
               <button data-preset="mention" class="btn btn-sm preset-btn">偏重回复提及</button>
             </div>
-            <button id="toggle-sliders" class="link-btn">展开 / 收起滑块</button>
           </div>
 
           <div id="sliders-panel" class="slider-grid divider">
@@ -336,13 +515,18 @@
               <button data-filter="old" class="btn btn-sm filter-btn">1–16期元老</button>
               <button data-filter="link" class="btn btn-sm filter-btn">Link / Star</button>
             </div>
-            <input id="search-input" type="text" placeholder="搜索主播名 / 英文名 / 期数..." />
+            <div class="filter-search-wrap">
+              <input id="search-input" type="text" placeholder="搜索主播名 / 英文名 / 期数..." />
+            </div>
           </div>
         </section>
 
         <section class="master-detail">
           <div class="card" style="overflow:hidden;">
-            <div class="table-wrap">
+            <div id="rank-mobile-bar" class="between xs muted mobile-only-bar" style="padding:9px 12px;border-bottom:1px solid var(--border-soft);background:var(--bg);">
+              <span id="rank-mobile-status">共 60 位主播 · 点击任意行查看五维雷达图与热衷吧友</span>
+            </div>
+            <div class="table-wrap desktop-table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -360,6 +544,7 @@
                 <tbody id="rank-tbody"></tbody>
               </table>
             </div>
+            <div id="rank-mobile-list" class="mobile-list"></div>
           </div>
 
           <aside class="card card-pad detail-sticky">
@@ -371,15 +556,17 @@
       <!-- ==================== TAB 2: ACTIVE USERS (VR-UAI) ==================== -->
       <main id="tab-users" class="hidden stack-md">
         <section class="card card-pad stack-md">
-          <div class="between">
-            <div class="row">
+          <div class="stack-sm">
+            <div class="between">
               <span class="xs" style="font-weight:600;">活跃吧友权重实验室（VR-UAI）</span>
+              <button id="toggle-usliders" class="link-btn">展开 / 收起滑块</button>
+            </div>
+            <div class="scroll-row preset-row">
               <button data-upreset="default" class="btn btn-sm upreset-btn active">默认 VR-UAI</button>
               <button data-upreset="entropy" class="btn btn-sm upreset-btn">客观熵权法</button>
               <button data-upreset="poster" class="btn btn-sm upreset-btn">发帖产出优先</button>
               <button data-upreset="replier" class="btn btn-sm upreset-btn">跨帖回帖优先</button>
             </div>
-            <button id="toggle-usliders" class="link-btn">展开 / 收起滑块</button>
           </div>
 
           <div id="usliders-panel" class="slider-grid divider hidden">
@@ -414,7 +601,7 @@
               <button data-ufilter="poster" class="btn btn-sm ufilter-btn">高频发帖主力</button>
               <button data-ufilter="impact" class="btn btn-sm ufilter-btn">爆帖/深度产出</button>
             </div>
-            <div class="row">
+            <div class="filter-search-wrap">
               <select id="user-streamer-filter" title="按偏好主播筛选">
                 <option value="">按偏好主播筛选：全部</option>
               </select>
@@ -429,7 +616,7 @@
               <span id="user-pool-status">正在加载全量吧友索引...</span>
               <button id="user-reset-filters" class="link-btn hidden">清空筛选</button>
             </div>
-            <div class="table-wrap">
+            <div class="table-wrap desktop-table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -447,6 +634,7 @@
                 <tbody id="user-tbody"></tbody>
               </table>
             </div>
+            <div id="user-mobile-list" class="mobile-list"></div>
             <div id="user-loadmore-wrap" class="hidden" style="padding:12px 14px;text-align:center;border-top:1px solid var(--border-soft);background:var(--bg);">
               <button id="user-loadmore-btn" class="btn">加载更多 (+100)</button>
             </div>
@@ -473,18 +661,14 @@
               <button id="trend-preset-surge" class="btn btn-sm">近期飙升榜</button>
             </div>
           </div>
-          <div id="trend-chips" class="row"></div>
-          <div class="table-wrap">
-            <div id="trend-svg-wrap" style="min-width:640px;"></div>
-          </div>
+          <div id="trend-chips" class="trend-chips-bar"></div>
+          <div id="trend-svg-wrap" style="width:100%;"></div>
           <div id="trend-legend" class="row xs divider"></div>
         </section>
 
         <section class="card card-pad stack-sm">
           <h3 id="forum-daily-title">全吧每日发帖总盘（滚动 30 天）</h3>
-          <div class="table-wrap">
-            <div id="forum-svg-wrap" style="min-width:640px;"></div>
-          </div>
+          <div id="forum-svg-wrap" style="width:100%;"></div>
         </section>
       </main>
 
@@ -578,6 +762,20 @@
     </footer>
   </div>
 
+  <!-- Mobile Bottom-Sheet Detail Drawer -->
+  <div id="mobile-sheet-backdrop" class="sheet-backdrop hidden">
+    <div id="mobile-sheet" class="sheet" role="dialog" aria-modal="true">
+      <div class="sheet-header">
+        <div class="sheet-handle"></div>
+        <div class="between" style="width:100%;">
+          <strong id="mobile-sheet-title" style="font-size:15px;">详情</strong>
+          <button id="mobile-sheet-close" class="btn btn-sm">✕ 关闭</button>
+        </div>
+      </div>
+      <div id="mobile-sheet-body" class="sheet-body stack-md"></div>
+    </div>
+  </div>
+
   <script>
     const CHART_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
     const DIM_NAMES = ['主题声量', '自然提及', '人群广度 UV', '互动共鸣', '时间持续'];
@@ -628,6 +826,30 @@
 
     function esc(str) {
       return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function isCompactViewport() {
+      return window.innerWidth <= 1024;
+    }
+
+    function openMobileSheet(title, html, bindFn) {
+      const backdrop = document.getElementById('mobile-sheet-backdrop');
+      const titleEl = document.getElementById('mobile-sheet-title');
+      const bodyEl = document.getElementById('mobile-sheet-body');
+      titleEl.textContent = title;
+      bodyEl.innerHTML = html;
+      bodyEl.scrollTop = 0;
+      if (bindFn) bindFn(bodyEl);
+      backdrop.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeMobileSheet() {
+      const backdrop = document.getElementById('mobile-sheet-backdrop');
+      if (!backdrop.classList.contains('hidden')) {
+        backdrop.classList.add('hidden');
+        document.body.style.overflow = '';
+      }
     }
 
     function getUserPool() {
@@ -747,7 +969,9 @@
       }
       selectedUid = uid;
       renderUsersLeaderboard();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const targetUser = computeDynamicUsers().find(u => u.uid === uid);
+      if (targetUser) renderUserDetail(targetUser, isCompactViewport());
+      if (!isCompactViewport()) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function jumpToStreamer(sid) {
@@ -761,7 +985,9 @@
       selectedId = sid;
       switchTab('leaderboard');
       renderLeaderboard();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const targetRow = computeDynamicRows().find(r => r.id === sid);
+      if (targetRow) renderDetail(targetRow, isCompactViewport());
+      if (!isCompactViewport()) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function hydrateHeaderAndKpis() {
@@ -975,8 +1201,21 @@
       const rows = computeDynamicRows();
       const filtered = rows.filter(matchesFilter);
       const tbody = document.getElementById('rank-tbody');
+      const mList = document.getElementById('rank-mobile-list');
+      const mStatus = document.getElementById('rank-mobile-status');
+      if (mStatus) {
+        mStatus.textContent = `命中 ${filtered.length} 位主播 · 点击任意行看雷达图与热衷吧友`;
+      }
 
-      tbody.innerHTML = filtered.map(r => {
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px 12px;">未找到匹配的主播</td></tr>`;
+        mList.innerHTML = `<div class="muted xs" style="text-align:center;padding:24px 12px;">未找到匹配的主播</div>`;
+        return;
+      }
+
+      const tableRowsHtml = [];
+      const mobileCardsHtml = [];
+      for (const r of filtered) {
         const delta = r.rn - r.dynRk;
         const deltaHtml = delta > 0
           ? `<span style="color:var(--success)">+${delta}</span>`
@@ -988,14 +1227,17 @@
           : r.tr7 <= 0.5 ? 'style="color:var(--muted)"' : '';
         const stBadge = r.st !== '现役'
           ? ` <span class="badge" style="padding:1px 6px;font-size:11px;color:var(--muted);">${esc(r.st.slice(0,2))}</span>` : '';
-        return `
-          <tr data-id="${esc(r.id)}" class="${r.id === selectedId ? 'selected' : ''}">
+        const col = tierColor(r.dyn);
+        const selCls = r.id === selectedId ? 'selected' : '';
+
+        tableRowsHtml.push(`
+          <tr data-id="${esc(r.id)}" class="${selCls}">
             <td class="mono"><strong>${r.dynRk}</strong> <span class="xs">${deltaHtml}</span></td>
             <td><strong>${esc(r.id)}</strong>${stBadge}</td>
             <td class="muted">${esc(r.gen)}</td>
             <td>
               <div style="display:flex;align-items:center;gap:8px;">
-                <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, r.dyn)}%;background:${tierColor(r.dyn)}"></div></div>
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, r.dyn)}%;background:${col}"></div></div>
                 <span class="mono" style="font-weight:700;width:40px;text-align:right;">${r.dyn.toFixed(1)}</span>
               </div>
             </td>
@@ -1005,22 +1247,61 @@
             <td class="num mono" ${trStyle}>${r.tr7.toFixed(2)}×</td>
             <td class="muted">${esc(r.pat)}</td>
           </tr>
-        `;
-      }).join('');
+        `);
 
-      tbody.querySelectorAll('tr').forEach(tr => {
-        tr.addEventListener('click', () => {
-          selectedId = tr.dataset.id;
-          renderLeaderboard();
-          renderDetail(rows.find(x => x.id === selectedId) || rows[0]);
-        });
+        mobileCardsHtml.push(`
+          <div class="m-row ${selCls}" data-id="${esc(r.id)}">
+            <div class="m-row-top">
+              <div class="m-row-title">
+                <span class="m-rk mono">${r.dynRk}</span>
+                <span class="m-delta mono">${deltaHtml}</span>
+                <strong class="m-name">${esc(r.id)}</strong>
+                <span class="m-gen">${esc(r.gen)}</span>
+                ${stBadge}
+              </div>
+              <div class="m-row-score">
+                <span class="mono m-score-num" style="color:${col}">${r.dyn.toFixed(1)}</span>
+                <span class="m-chev">›</span>
+              </div>
+            </div>
+            <div class="bar-track-sm" style="margin:6px 0 7px;">
+              <div class="bar-fill" style="width:${Math.min(100, r.dyn)}%;background:${col}"></div>
+            </div>
+            <div class="m-metrics">
+              <span>主帖 <b class="mono">${r.op}</b></span>
+              <span>提及 <b class="mono">${r.rm.toLocaleString()}</b></span>
+              <span>UV <b class="mono">${r.uv.toLocaleString()}</b></span>
+              <span ${trStyle}>7日 <b class="mono">${r.tr7.toFixed(2)}×</b></span>
+            </div>
+            <div class="m-row-foot">
+              <span class="m-tag">${esc(r.pat)}</span>
+              <span class="muted">雷达图 / 热衷吧友 →</span>
+            </div>
+          </div>
+        `);
+      }
+
+      tbody.innerHTML = tableRowsHtml.join('');
+      mList.innerHTML = mobileCardsHtml.join('');
+
+      const onPick = id => {
+        selectedId = id;
+        renderLeaderboard();
+        const picked = rows.find(x => x.id === selectedId) || rows[0];
+        if (picked) renderDetail(picked, isCompactViewport());
+      };
+      tbody.querySelectorAll('tr[data-id]').forEach(tr => {
+        tr.addEventListener('click', () => onPick(tr.dataset.id));
+      });
+      mList.querySelectorAll('.m-row[data-id]').forEach(card => {
+        card.addEventListener('click', () => onPick(card.dataset.id));
       });
 
       const current = rows.find(x => x.id === selectedId) || filtered[0] || rows[0];
-      if (current) renderDetail(current);
+      if (current) renderDetail(current, false);
     }
 
-    function renderDetail(r) {
+    function renderDetail(r, openSheet = false) {
       const el = document.getElementById('detail-content');
       const radarHtml = renderRadarSVG(r.s, DIM_NAMES, 'var(--c1)', weights);
 
@@ -1068,16 +1349,16 @@
         ? r.co.map(([name, cnt]) => `<span class="badge badge-link co-jump" data-sid="${esc(name)}">${esc(name)} <span class="mono" style="margin-left:4px;opacity:0.75;">${cnt}</span></span>`).join('')
         : `<span class="xs muted">无显著共现</span>`;
 
-      el.innerHTML = `
+      const detailHtml = `
         <div class="between" style="align-items:flex-start;padding-bottom:12px;border-bottom:1px solid var(--border-soft);">
-          <div>
+          <div style="min-width:0;">
             <div class="row" style="gap:6px;">
               <strong style="font-size:18px;">${esc(r.id)}</strong>
               <span class="xs muted">${esc(r.en)}</span>
             </div>
             <div class="xs muted" style="margin-top:2px;">${esc(r.gen)} · ${esc(r.st)} · ${esc(r.pat)}</div>
           </div>
-          <div style="text-align:right;">
+          <div style="text-align:right;flex-shrink:0;">
             <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(r.dyn)}">${r.dyn.toFixed(2)}</div>
             <div class="xs muted">当前 #${r.dynRk}（朴素 #${r.rn}）</div>
           </div>
@@ -1133,15 +1414,23 @@
         </div>
       `;
 
-      el.querySelectorAll('.fan-row.clickable').forEach(row => {
-        row.addEventListener('click', () => {
-          const uid = Number(row.dataset.fuid);
-          if (uid) jumpToUser(uid);
+      const bindEvents = container => {
+        container.querySelectorAll('.fan-row.clickable').forEach(row => {
+          row.addEventListener('click', () => {
+            const uid = Number(row.dataset.fuid);
+            if (uid) jumpToUser(uid);
+          });
         });
-      });
-      el.querySelectorAll('.co-jump').forEach(chip => {
-        chip.addEventListener('click', () => jumpToStreamer(chip.dataset.sid));
-      });
+        container.querySelectorAll('.co-jump').forEach(chip => {
+          chip.addEventListener('click', () => jumpToStreamer(chip.dataset.sid));
+        });
+      };
+
+      el.innerHTML = detailHtml;
+      bindEvents(el);
+      if (openSheet) {
+        openMobileSheet(`${r.id} · 主播热度详情`, detailHtml, bindEvents);
+      }
     }
 
     // ==================== ACTIVE USERS LEADERBOARD (VR-UAI) ====================
@@ -1186,6 +1475,7 @@
       const filtered = rows.filter(matchesUserFilter);
       const visible = filtered.slice(0, uDisplayLimit);
       const tbody = document.getElementById('user-tbody');
+      const mList = document.getElementById('user-mobile-list');
 
       const statusEl = document.getElementById('user-pool-status');
       const resetEl = document.getElementById('user-reset-filters');
@@ -1194,9 +1484,9 @@
 
       if (allUsersStatus === 'loading') {
         const totalHint = (DATA.corpus && (DATA.corpus.all_users_count || DATA.corpus.unique_active_uids)) || rows.length;
-        statusEl.textContent = `正在按需加载全量 ${totalHint.toLocaleString()} 名活跃吧友索引（先展示前 ${rows.length} 名）…`;
+        statusEl.textContent = `正在按需加载全量 ${totalHint.toLocaleString()} 名吧友索引（先展示前 ${rows.length} 名）…`;
       } else if (allUsersStatus === 'ready') {
-        statusEl.textContent = `全量索引已就绪：共 ${rows.length.toLocaleString()} 名吧友可检索 · 当前命中 ${filtered.length.toLocaleString()} 人，展示前 ${visible.length} 名`;
+        statusEl.textContent = `全量 ${rows.length.toLocaleString()} 人可检索 · 命中 ${filtered.length.toLocaleString()} 人（展示前 ${visible.length} 名）`;
       } else if (allUsersStatus === 'error') {
         statusEl.textContent = `全量索引加载失败，当前展示前 ${rows.length} 名活跃吧友`;
       } else {
@@ -1205,8 +1495,11 @@
 
       if (!visible.length) {
         tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:28px 12px;">未找到匹配的吧友，可尝试输入昵称关键词、贴吧 UID 或切换筛选条件</td></tr>`;
+        mList.innerHTML = `<div class="muted xs" style="text-align:center;padding:28px 12px;">未找到匹配的吧友，可尝试输入昵称关键词、贴吧 UID 或切换筛选条件</div>`;
       } else {
-        tbody.innerHTML = visible.map(u => {
+        const tableRowsHtml = [];
+        const mobileCardsHtml = [];
+        for (const u of visible) {
           const delta = u.rn - u.dynRk;
           const deltaHtml = delta > 0
             ? `<span style="color:var(--success)">+${delta}</span>`
@@ -1217,8 +1510,12 @@
           const prefDisp = u.topP > 0
             ? `<span style="font-weight:600;">${esc(u.topS)}</span><span class="mono xs" style="margin-left:4px;color:${focusCol};">${u.topP}%</span>`
             : `<span class="muted">${esc(u.topS)}</span>`;
-          return `
-            <tr data-uid="${u.uid}" class="${u.uid === selectedUid ? 'selected' : ''}">
+          const col = tierColor(u.dyn);
+          const selCls = u.uid === selectedUid ? 'selected' : '';
+          const repTot = u.fl + u.lz;
+
+          tableRowsHtml.push(`
+            <tr data-uid="${u.uid}" class="${selCls}">
               <td class="mono"><strong>${u.dynRk}</strong> <span class="xs">${deltaHtml}</span></td>
               <td>
                 <strong>${esc(u.name)}</strong>
@@ -1226,19 +1523,51 @@
               </td>
               <td>
                 <div style="display:flex;align-items:center;gap:8px;">
-                  <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, u.dyn)}%;background:${tierColor(u.dyn)}"></div></div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, u.dyn)}%;background:${col}"></div></div>
                   <span class="mono" style="font-weight:700;width:40px;text-align:right;">${u.dyn.toFixed(1)}</span>
                 </div>
               </td>
               <td class="num mono">${u.th}</td>
-              <td class="num mono">${(u.fl + u.lz).toLocaleString()}</td>
+              <td class="num mono">${repTot.toLocaleString()}</td>
               <td class="num mono">${u.tids}</td>
               <td class="num mono">${u.days}</td>
               <td>${prefDisp}</td>
               <td class="muted">${esc(u.pType)}</td>
             </tr>
-          `;
-        }).join('');
+          `);
+
+          mobileCardsHtml.push(`
+            <div class="m-row ${selCls}" data-uid="${u.uid}">
+              <div class="m-row-top">
+                <div class="m-row-title">
+                  <span class="m-rk mono">${u.dynRk}</span>
+                  <span class="m-delta mono">${deltaHtml}</span>
+                  <strong class="m-name">${esc(u.name)}</strong>
+                  ${u.lvl ? `<span class="m-gen mono">Lv.${u.lvl}</span>` : ''}
+                </div>
+                <div class="m-row-score">
+                  <span class="mono m-score-num" style="color:${col}">${u.dyn.toFixed(1)}</span>
+                  <span class="m-chev">›</span>
+                </div>
+              </div>
+              <div class="bar-track-sm" style="margin:6px 0 7px;">
+                <div class="bar-fill" style="width:${Math.min(100, u.dyn)}%;background:${col}"></div>
+              </div>
+              <div class="m-metrics">
+                <span>发帖 <b class="mono">${u.th}</b></span>
+                <span>回复 <b class="mono">${repTot.toLocaleString()}</b></span>
+                <span>跨帖 <b class="mono">${u.tids}</b></span>
+                <span>活跃 <b class="mono">${u.days}天</b></span>
+              </div>
+              <div class="m-row-foot">
+                <span><span class="muted">主推</span> ${prefDisp}</span>
+                <span class="m-tag">${esc(u.pType)}</span>
+              </div>
+            </div>
+          `);
+        }
+        tbody.innerHTML = tableRowsHtml.join('');
+        mList.innerHTML = mobileCardsHtml.join('');
       }
 
       const moreWrap = document.getElementById('user-loadmore-wrap');
@@ -1251,20 +1580,24 @@
         moreWrap.classList.add('hidden');
       }
 
+      const onPickUser = uid => {
+        selectedUid = uid;
+        renderUsersLeaderboard();
+        const chosen = rows.find(x => x.uid === selectedUid) || visible[0] || rows[0];
+        if (chosen) renderUserDetail(chosen, isCompactViewport());
+      };
       tbody.querySelectorAll('tr[data-uid]').forEach(tr => {
-        tr.addEventListener('click', () => {
-          selectedUid = Number(tr.dataset.uid);
-          renderUsersLeaderboard();
-          const chosen = rows.find(x => x.uid === selectedUid) || visible[0] || rows[0];
-          if (chosen) renderUserDetail(chosen);
-        });
+        tr.addEventListener('click', () => onPickUser(Number(tr.dataset.uid)));
+      });
+      mList.querySelectorAll('.m-row[data-uid]').forEach(card => {
+        card.addEventListener('click', () => onPickUser(Number(card.dataset.uid)));
       });
 
       const current = filtered.find(x => x.uid === selectedUid) || visible[0] || rows.find(x => x.uid === selectedUid) || rows[0];
-      if (current) renderUserDetail(current);
+      if (current) renderUserDetail(current, false);
     }
 
-    function renderUserDetail(u) {
+    function renderUserDetail(u, openSheet = false) {
       const el = document.getElementById('user-detail-content');
       const uRadarHtml = renderRadarSVG(u.s, UDIM_NAMES, 'var(--c3)', uWeights);
 
@@ -1293,7 +1626,7 @@
           `).join('')
         : `<div class="xs muted">近30天以回帖/楼中楼互动为主，无发起主帖</div>`;
 
-      el.innerHTML = `
+      const userHtml = `
         <div class="between" style="align-items:flex-start;padding-bottom:12px;border-bottom:1px solid var(--border-soft);">
           <div style="min-width:0;">
             <div class="row" style="gap:6px;">
@@ -1302,7 +1635,7 @@
             </div>
             <div class="xs muted" style="margin-top:3px;">${esc(u.role)} · ${esc(u.pType)} · <span class="mono">UID:${u.uid}</span></div>
           </div>
-          <div style="text-align:right;">
+          <div style="text-align:right;flex-shrink:0;">
             <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(u.dyn)}">${u.dyn.toFixed(2)}</div>
             <div class="xs muted">UAI #${u.dynRk}（发言量 #${u.rn}）</div>
           </div>
@@ -1353,9 +1686,17 @@
         </div>
       `;
 
-      el.querySelectorAll('.pref-jump').forEach(box => {
-        box.addEventListener('click', () => jumpToStreamer(box.dataset.sid));
-      });
+      const bindUserEvents = container => {
+        container.querySelectorAll('.pref-jump').forEach(box => {
+          box.addEventListener('click', () => jumpToStreamer(box.dataset.sid));
+        });
+      };
+
+      el.innerHTML = userHtml;
+      bindUserEvents(el);
+      if (openSheet) {
+        openMobileSheet(`${u.name} · 吧友活跃画像`, userHtml, bindUserEvents);
+      }
     }
 
     // ==================== TRENDS & STRUCTURE ====================
@@ -1385,21 +1726,26 @@
       });
 
       const series = trendSelected.map(id => DATA.rankings.find(x => x.id === id)).filter(Boolean);
-      const W = 820, H = 300, padL = 44, padR = 16, padT = 18, padB = 30;
+      const compact = window.innerWidth <= 640;
+      const W = compact ? 400 : 820, H = compact ? 220 : 300;
+      const padL = compact ? 34 : 44, padR = compact ? 10 : 16, padT = 16, padB = compact ? 26 : 30;
       const maxY = Math.max(10, ...series.flatMap(s => s.daily));
       const ySteps = 4;
       const labels = DATA.window.date_labels;
+      const tickIndices = compact ? [0, 6, 12, 18, 24, 29] : [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 29];
+      const fontStyle = compact ? 'style="font-size:10px;"' : '';
 
       let gridSvg = '';
       for (let g = 0; g <= ySteps; g++) {
         const v = (maxY * g) / ySteps;
         const y = H - padB - (g / ySteps) * (H - padT - padB);
         gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3,3" />`;
-        gridSvg += `<text x="${padL - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end">${Math.round(v)}</text>`;
+        gridSvg += `<text x="${padL - 5}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" ${fontStyle}>${Math.round(v)}</text>`;
       }
-      for (let i = 0; i < 30; i += 3) {
+      for (const i of tickIndices) {
         const x = padL + (i / 29) * (W - padL - padR);
-        gridSvg += `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle">${labels[i]}</text>`;
+        const anc = i === 0 ? 'start' : i === 29 ? 'end' : 'middle';
+        gridSvg += `<text x="${x.toFixed(1)}" y="${H - 7}" text-anchor="${anc}" ${fontStyle}>${labels[i]}</text>`;
       }
 
       const pathsSvg = series.map((s, si) => {
@@ -1411,8 +1757,9 @@
           labels[i]
         ]);
         const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-        const dots = pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="${col}"><title>${s.id} (${p[3]}): ${p[2]}</title></circle>`).join('');
-        return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" />${dots}`;
+        const dotR = compact ? 2.3 : 3;
+        const dots = pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${dotR}" fill="${col}"><title>${s.id} (${p[3]}): ${p[2]}</title></circle>`).join('');
+        return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${compact ? 1.9 : 2.2}" stroke-linejoin="round" />${dots}`;
       }).join('');
 
       document.getElementById('trend-svg-wrap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${gridSvg}${pathsSvg}</svg>`;
@@ -1426,20 +1773,24 @@
 
       const fThreads = DATA.corpus.daily_forum_threads;
       const fMax = Math.max(...fThreads, 1);
-      const fw = 820, fh = 150, fL = 44, fR = 16, fT = 14, fB = 26;
-      const bw = (fw - fL - fR) / 30 - 3;
+      const fw = compact ? 400 : 820, fh = compact ? 148 : 150;
+      const fL = compact ? 34 : 44, fR = compact ? 10 : 16, fT = 14, fB = 26;
+      const slotW = (fw - fL - fR) / 30;
+      const bw = Math.max(4, slotW - (compact ? 2.0 : 3.0));
       let fBars = '';
       for (let i = 0; i < 30; i++) {
         const bh = (fThreads[i] / fMax) * (fh - fT - fB);
-        const x = fL + i * ((fw - fL - fR) / 30);
+        const x = fL + i * slotW;
         const y = fh - fB - bh;
         fBars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="var(--c2)" opacity="0.82"><title>${labels[i]}: ${fThreads[i]} 主题帖 / ${DATA.corpus.daily_forum_replies[i]} 回复</title></rect>`;
-        if (i % 3 === 0) {
-          fBars += `<text x="${(x + bw / 2).toFixed(1)}" y="${fh - 6}" text-anchor="middle">${labels[i]}</text>`;
-        }
       }
-      fBars += `<text x="${fL - 6}" y="${fT + 6}" text-anchor="end">${fMax}</text>`;
-      fBars += `<text x="${fL - 6}" y="${fh - fB}" text-anchor="end">0</text>`;
+      for (const i of tickIndices) {
+        const x = fL + i * slotW + bw / 2;
+        const anc = i === 0 ? 'start' : i === 29 ? 'end' : 'middle';
+        fBars += `<text x="${x.toFixed(1)}" y="${fh - 6}" text-anchor="${anc}" ${fontStyle}>${labels[i]}</text>`;
+      }
+      fBars += `<text x="${fL - 5}" y="${fT + 5}" text-anchor="end" ${fontStyle}>${fMax}</text>`;
+      fBars += `<text x="${fL - 5}" y="${fh - fB}" text-anchor="end" ${fontStyle}>0</text>`;
       document.getElementById('forum-svg-wrap').innerHTML = `<svg viewBox="0 0 ${fw} ${fh}" style="width:100%;height:auto;display:block;">${fBars}</svg>`;
     }
 
@@ -1465,11 +1816,11 @@
       const coEl = document.getElementById('co-list');
       const maxCo = Math.max(...DATA.co_mention_pairs.map(p => p.count), 1);
       coEl.innerHTML = DATA.co_mention_pairs.map((p, idx) => `
-        <div style="display:flex;align-items:center;gap:8px;" class="xs">
-          <span class="mono muted" style="width:18px;">${idx + 1}</span>
-          <span style="width:140px;font-weight:500;white-space:nowrap;">${esc(p.a)} × ${esc(p.b)}</span>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;" class="xs">
+          <span class="mono muted" style="width:18px;flex-shrink:0;">${idx + 1}</span>
+          <span style="width:min(136px, 36vw);flex-shrink:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.a)} × ${esc(p.b)}</span>
           <div class="bar-track"><div class="bar-fill" style="width:${(100 * p.count / maxCo).toFixed(1)}%;background:var(--c1)"></div></div>
-          <span class="mono" style="width:36px;text-align:right;">${p.count}</span>
+          <span class="mono" style="width:32px;flex-shrink:0;text-align:right;">${p.count}</span>
         </div>
       `).join('');
 
@@ -1616,6 +1967,23 @@
       renderTrendsTab();
     });
 
+    // Mobile bottom-sheet & responsive resize bindings
+    document.getElementById('mobile-sheet-close').addEventListener('click', closeMobileSheet);
+    document.getElementById('mobile-sheet-backdrop').addEventListener('click', e => {
+      if (e.target === e.currentTarget) closeMobileSheet();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeMobileSheet();
+    });
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!isCompactViewport()) closeMobileSheet();
+        if (currentTab === 'trends' && DATA) renderTrendsTab();
+      }, 160);
+    });
+
     async function boot() {
       const banner = document.getElementById('status-banner');
       try {
@@ -1625,6 +1993,9 @@
         selectedId = DATA.rankings[0] ? DATA.rankings[0].id : '';
         selectedUid = (DATA.active_users && DATA.active_users[0]) ? DATA.active_users[0].uid : 0;
         trendSelected = DATA.rankings.slice(0, 5).map(r => r.id);
+        if (window.innerWidth <= 640) {
+          document.getElementById('sliders-panel').classList.add('hidden');
+        }
         hydrateHeaderAndKpis();
         syncSliders();
         syncUserSliders();
