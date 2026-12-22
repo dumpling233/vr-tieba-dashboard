@@ -481,17 +481,78 @@ window.VRApp = (function () {
   }
 
   function renderCalendarHeatmapHtml(daily, rgbTriplet) {
-    const labels = (state.DATA && state.DATA.window && state.DATA.window.date_labels) || [];
-    const maxV = Math.max(...(daily || []), 1);
+    const win = (state.DATA && state.DATA.window) || {};
+    const labels = win.date_labels || [];
+    const n = (daily || []).length;
+    if (!n) return '';
+    const maxV = Math.max(...daily, 1);
+
+    // Reconstruct exact Date objects anchored to window.end so weekdays & year rollovers are 100% accurate
+    const endMatch = String(win.end || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+    const endYear = endMatch ? Number(endMatch[1]) : new Date().getFullYear();
+    const endMonth = endMatch ? Number(endMatch[2]) : (new Date().getMonth() + 1);
+    const endDay = endMatch ? Number(endMatch[3]) : new Date().getDate();
+    const endDate = new Date(endYear, endMonth - 1, endDay);
+
+    const wkNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const entries = daily.map((v, i) => {
+      const dt = new Date(endDate.getTime());
+      dt.setDate(endDate.getDate() - (n - 1 - i));
+      const y = dt.getFullYear();
+      const m = dt.getMonth() + 1;
+      const d = dt.getDate();
+      const dow = dt.getDay(); // 0=Sun..6=Sat
+      const monCol = (dow + 6) % 7; // 0=Mon..6=Sun
+      return { y, m, d, dow, monCol, v, label: labels[i] || `${m}-${d}` };
+    });
+
+    const first = entries[0];
+    const last = entries[entries.length - 1];
+    const rangeTxt = first.y === last.y
+      ? (first.m === last.m ? `${first.y}年${first.m}月` : `${first.y}年${first.m}月 – ${last.m}月`)
+      : `${first.y}年${first.m}月 – ${last.y}年${last.m}月`;
+
+    const padBefore = first.monCol;
+    const padAfter = (6 - last.monCol);
+
+    const cells = [];
+    for (let p = 0; p < padBefore; p++) cells.push('<div class="cal-cell cal-empty"></div>');
+
+    entries.forEach((e, idx) => {
+      const ratio = e.v > 0 ? Math.min(1, Math.sqrt(e.v / maxV)) : 0;
+      const bg = e.v > 0 ? `rgba(${rgbTriplet}, ${(0.15 + 0.78 * ratio).toFixed(2)})` : 'var(--card-subtle)';
+      const fgCol = ratio > 0.50 ? '#ffffff' : 'var(--fg)';
+      const isMonthStart = idx === 0 || e.d === 1;
+      const tip = `${e.y}-${String(e.m).padStart(2, '0')}-${String(e.d).padStart(2, '0')}（${wkNames[e.dow]}）：活跃值 ${Number(e.v).toFixed(1)}`;
+      const mTag = isMonthStart ? `<span class="cal-month-tag">${e.m}月</span>` : '';
+      cells.push(
+        `<div class="cal-cell${isMonthStart ? ' cal-month-start' : ''}" style="background:${bg};color:${fgCol};" title="${tip}">${mTag}<span>${e.d}</span></div>`
+      );
+    });
+
+    for (let p = 0; p < padAfter; p++) cells.push('<div class="cal-cell cal-empty"></div>');
+
+    const legend = `
+      <span class="cal-legend">
+        <span>低</span>
+        <span class="cal-legend-sq" style="background:var(--card-subtle);"></span>
+        <span class="cal-legend-sq" style="background:rgba(${rgbTriplet}, 0.28);"></span>
+        <span class="cal-legend-sq" style="background:rgba(${rgbTriplet}, 0.58);"></span>
+        <span class="cal-legend-sq" style="background:rgba(${rgbTriplet}, 0.90);"></span>
+        <span>高</span>
+      </span>
+    `;
+
     return `
-      <div class="cal-heat-grid">
-        ${(daily || []).map((v, i) => {
-          const ratio = v > 0 ? Math.min(1, Math.sqrt(v / maxV)) : 0;
-          const bg = v > 0 ? `rgba(${rgbTriplet}, ${(0.14 + 0.78 * ratio).toFixed(2)})` : 'var(--card-subtle)';
-          const fgCol = ratio > 0.52 ? '#ffffff' : 'var(--muted)';
-          const dayNum = (labels[i] || '').split('-')[1] || String(i + 1);
-          return `<div class="cal-cell" style="background:${bg};color:${fgCol};" title="${labels[i] || ''}: ${Number(v).toFixed(1)}">${dayNum}</div>`;
-        }).join('')}
+      <div class="sub-box cal-wrap">
+        <div class="between xs">
+          <span style="font-weight:600;color:var(--fg);">📅 ${rangeTxt}</span>
+          ${legend}
+        </div>
+        <div class="cal-weekdays">
+          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="cal-wknd">六</span><span class="cal-wknd">日</span>
+        </div>
+        <div class="cal-heat-grid">${cells.join('')}</div>
       </div>
     `;
   }

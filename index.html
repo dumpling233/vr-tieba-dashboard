@@ -233,21 +233,32 @@
     .flip-flash-up { animation: flashUp 0.9s ease-out; }
     .flip-flash-down { animation: flashDown 0.9s ease-out; }
 
-    /* Calendar Heatmap & Stacked Composition */
-    .cal-heat-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+    /* Full 7-Column Calendar Heatmap & Stacked Composition */
+    .cal-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .cal-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: 10.5px; color: var(--muted); font-weight: 600; }
+    .cal-weekdays .cal-wknd { color: var(--c6); opacity: 0.85; }
+    .cal-heat-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
     .cal-cell {
-      aspect-ratio: 1.35;
-      border-radius: 4px;
+      min-height: 30px;
+      border-radius: 6px;
       border: 1px solid var(--border-soft);
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      font-size: 9.5px;
+      line-height: 1.05;
+      font-size: 10.5px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       transition: transform 0.14s ease, border-color 0.14s ease;
       cursor: default;
+      position: relative;
     }
-    .cal-cell:hover { transform: scale(1.16); border-color: var(--primary); z-index: 5; }
+    .cal-cell:hover { transform: scale(1.12); border-color: var(--primary); z-index: 5; }
+    .cal-cell.cal-empty { background: transparent !important; border-color: transparent !important; pointer-events: none; }
+    .cal-cell.cal-month-start { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary-soft); }
+    .cal-month-tag { font-size: 8.5px; font-weight: 700; opacity: 0.92; font-family: -apple-system, "PingFang SC", sans-serif; }
+    .cal-legend { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); }
+    .cal-legend-sq { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
     .stack-bar-track { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--card-subtle); gap: 1px; }
     .stack-bar-seg { height: 100%; transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
     input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
@@ -1382,10 +1393,10 @@
     </div>
   </div>
 
-  <script src="./js/core.js?v=5" defer></script>
-  <script src="./js/arena.js?v=5" defer></script>
-  <script src="./js/battle.js?v=5" defer></script>
-  <script src="./js/visuals.js?v=5" defer></script>
-  <script src="./js/png.js?v=5" defer></script>
+  <script src="./js/core.js?v=6" defer></script>
+  <script src="./js/arena.js?v=6" defer></script>
+  <script src="./js/battle.js?v=6" defer></script>
+  <script src="./js/visuals.js?v=6" defer></script>
+  <script src="./js/png.js?v=6" defer></script>
 </body>
 </html>
