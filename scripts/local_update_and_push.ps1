@@ -24,7 +24,7 @@ if ($Full) { $argsList += "--full" }
 & $PythonExe @argsList
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-git add data.json users_all.json vr_dhi_rankings.csv vr_uai_users.csv
+git add data.json users_all.json avatars.json vr_dhi_rankings.csv vr_uai_users.csv
 $diff = git diff --cached --name-only
 if ($diff) {
     $ts = Get-Date -Format "yyyy-MM-dd HH:mm"

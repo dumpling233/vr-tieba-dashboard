@@ -1,11 +1,14 @@
 import argparse
 import asyncio
+import base64
 import csv
 import datetime
 import gzip
+import io
 import json
 import math
 import os
+import statistics
 import sys
 import time
 from collections import Counter, defaultdict
@@ -23,6 +26,7 @@ SCHEMA_VERSION = 2
 CACHE_PATH = REPO_DIR / "cache" / "thread_store.json.gz"
 DATA_JSON_PATH = REPO_DIR / "data.json"
 USERS_ALL_JSON_PATH = REPO_DIR / "users_all.json"
+AVATARS_JSON_PATH = REPO_DIR / "avatars.json"
 CSV_PATH = REPO_DIR / "vr_dhi_rankings.csv"
 USERS_CSV_PATH = REPO_DIR / "vr_uai_users.csv"
 
@@ -42,33 +46,39 @@ def match_entities(text, compiled):
     return res
 
 
-def update_user_registry(users_reg, uid, uname, ulvl=0):
+def update_user_registry(users_reg, uid, uname, ulvl=0, portrait=""):
     if not uid:
         return
     k = str(uid)
     clean_name = (uname or "").strip()
     ulvl = int(ulvl or 0)
+    clean_p = (portrait or "").strip()
     prev = users_reg.get(k)
     if prev is None:
-        users_reg[k] = [clean_name or f"UID:{uid}", ulvl]
+        users_reg[k] = [clean_name or f"UID:{uid}", ulvl, clean_p] if clean_p else [clean_name or f"UID:{uid}", ulvl]
     else:
         if clean_name and (not prev[0] or prev[0].startswith("UID:") or len(clean_name) > 0):
             prev[0] = clean_name
         if ulvl > prev[1]:
             prev[1] = ulvl
+        if clean_p:
+            if len(prev) >= 3:
+                prev[2] = clean_p
+            else:
+                prev.append(clean_p)
 
 
 def extract_thread_record(t_meta, posts, roster, ext_roster, users_reg):
     """Extract compact entity-matched & user-activity record (schema v2) for a single thread."""
     aid = int(t_meta.get("aid") or 0)
-    update_user_registry(users_reg, aid, t_meta.get("aname", ""), t_meta.get("alvl", 0))
+    update_user_registry(users_reg, aid, t_meta.get("aname", ""), t_meta.get("alvl", 0), t_meta.get("ap", ""))
 
     f1_text = ""
     for p in posts:
         if p["floor"] == 1:
             f1_text = p["text"]
             if p.get("uid"):
-                update_user_registry(users_reg, int(p["uid"]), p.get("uname", ""), p.get("ulvl", 0))
+                update_user_registry(users_reg, int(p["uid"]), p.get("uname", ""), p.get("ulvl", 0), p.get("up", ""))
             break
     op_text = (t_meta["title"] + "\n" + (f1_text or t_meta.get("text", ""))).strip()
     op_hits = match_entities(op_text, roster)
@@ -103,7 +113,7 @@ def extract_thread_record(t_meta, posts, roster, ext_roster, users_reg):
                 lzl_cnt += 1
                 uid = int(c.get("uid") or 0)
                 cts = int(c.get("t") or t_meta["ct"])
-                update_user_registry(users_reg, uid, c.get("uname", ""), 0)
+                update_user_registry(users_reg, uid, c.get("uname", ""), 0, c.get("up", ""))
                 record_u(uid, True, 0, cts)
                 ch = match_entities(c.get("text", ""), roster)
                 if ch:
@@ -116,7 +126,7 @@ def extract_thread_record(t_meta, posts, roster, ext_roster, users_reg):
         uid = int(p.get("uid") or 0)
         pts = int(p.get("t") or t_meta["ct"])
         ag = int(p.get("agree") or 0)
-        update_user_registry(users_reg, uid, p.get("uname", ""), p.get("ulvl", 0))
+        update_user_registry(users_reg, uid, p.get("uname", ""), p.get("ulvl", 0), p.get("up", ""))
         record_u(uid, False, ag, pts)
         ph = match_entities(p.get("text", ""), roster)
         if ph:
@@ -128,7 +138,7 @@ def extract_thread_record(t_meta, posts, roster, ext_roster, users_reg):
             lzl_cnt += 1
             cuid = int(c.get("uid") or 0)
             cts = int(c.get("t") or pts)
-            update_user_registry(users_reg, cuid, c.get("uname", ""), 0)
+            update_user_registry(users_reg, cuid, c.get("uname", ""), 0, c.get("up", ""))
             record_u(cuid, True, 0, cts)
             ch = match_entities(c.get("text", ""), roster)
             if ch:
@@ -178,6 +188,7 @@ def serialize_tieba_thread(t):
         "aid": int(t.user.user_id or 0) if t.user else 0,
         "aname": (t.user.nick_name or t.user.user_name or "") if t.user else "",
         "alvl": int(t.user.level or 0) if t.user else 0,
+        "ap": (getattr(t.user, "portrait", "") or "") if t.user else "",
         "top": bool(t.is_top),
     }
 
@@ -189,6 +200,7 @@ def serialize_tieba_post(p):
         "uid": int(p.user.user_id or 0) if p.user else 0,
         "uname": (p.user.nick_name or p.user.user_name or "") if p.user else "",
         "ulvl": int(p.user.level or 0) if p.user else 0,
+        "up": (getattr(p.user, "portrait", "") or "") if p.user else "",
         "t": int(p.create_time or 0),
         "agree": int(p.agree or 0),
         "rnum": int(p.reply_num or 0),
@@ -198,6 +210,7 @@ def serialize_tieba_post(p):
                 "cid": int(c.pid or 0),
                 "uid": int(c.user.user_id or 0) if c.user else 0,
                 "uname": (c.user.nick_name or c.user.user_name or "") if c.user else "",
+                "up": (getattr(c.user, "portrait", "") or "") if c.user else "",
                 "t": int(c.create_time or 0),
                 "text": c.text or "",
             }
@@ -946,7 +959,7 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
         udim_persist = persist_raw
 
         tr7 = (ust["recent7"] + 2.0) / (ust["prev7"] + 2.0)
-        top_t = sorted(ust["top_threads"], key=lambda x: x[0], reverse=True)[:3]
+        top_t = sorted(ust["top_threads"], key=lambda x: x[0], reverse=True)[:6]
 
         user_rows.append({
             "uid": uid,
@@ -970,7 +983,7 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             "pref_type": pref_type,
             "prefs": prefs,
             "daily": [round(ust["daily_bins"][b], 2) for b in range(30)],
-            "hot": [{"r": x[0], "v": x[1], "d": x[4], "t": x[3][:40]} for x in top_t],
+            "hot": [{"r": x[0], "v": x[1], "d": x[4], "t": x[3][:44], "tid": x[2]} for x in top_t],
             "udim_threads": udim_threads,
             "udim_replies": udim_replies,
             "udim_breadth": udim_breadth,
@@ -1093,7 +1106,7 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
 
         peak_day_share = max(st["daily_bins"].values()) / tot_day_v if tot_day_v > 0 else 0.0
         peak_day_idx = max(st["daily_bins"], key=st["daily_bins"].get) if st["daily_bins"] else 0
-        top_t = sorted(st["top_threads"], key=lambda x: x[0], reverse=True)[:5]
+        top_t = sorted(st["top_threads"], key=lambda x: x[0], reverse=True)[:8]
 
         rows.append({
             **meta_by_id[sid],
@@ -1252,6 +1265,104 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             a, b = sorted([r["id"], other])
             pair_cnt[(a, b)] = max(pair_cnt[(a, b)], cnt)
 
+    # Build Top Hot Threads of the rolling 30 days (union of top viral, replies, views, agrees)
+    all_thread_cards = []
+    for rec in month_threads:
+        aid = rec["aid"]
+        u_info = users_reg.get(str(aid), [f"UID:{aid}", 0]) if aid else ["匿名吧友", 0]
+        uname = u_info[0] or (f"UID:{aid}" if aid else "匿名吧友")
+        ulvl = int(u_info[1] or 0)
+        sids = [sid for sid, _ in sorted(rec["op_hits"].items(), key=lambda x: -x[1])[:3]]
+        viral_sc = round(rec["rep"] + 0.35 * rec["ag"] + 0.04 * rec["view"], 1)
+        all_thread_cards.append({
+            "tid": rec["tid"],
+            "t": rec["title"][:60],
+            "aid": aid,
+            "aname": uname,
+            "alvl": ulvl,
+            "r": rec["rep"],
+            "v": rec["view"],
+            "ag": rec["ag"],
+            "d": datetime.datetime.fromtimestamp(rec["ct"], TZ_CN).strftime("%m-%d"),
+            "sids": sids,
+            "sc": viral_sc,
+        })
+    hot_tids_seen = set()
+    hot_threads_out = []
+    for key_fn, cap in [
+        (lambda x: x["sc"], 45),
+        (lambda x: x["r"], 30),
+        (lambda x: x["v"], 30),
+        (lambda x: x["ag"], 30),
+    ]:
+        for item in sorted(all_thread_cards, key=key_fn, reverse=True)[:cap]:
+            if item["tid"] not in hot_tids_seen:
+                hot_tids_seen.add(item["tid"])
+                hot_threads_out.append(item)
+    hot_threads_out.sort(key=lambda x: x["sc"], reverse=True)
+    hot_threads_out = hot_threads_out[:80]
+
+    # User medians & quantile tier cutoffs (across all active users)
+    n_u = len(user_rows) or 1
+    q_users = [r for r in user_rows if r["total_msgs"] >= 2] or user_rows
+
+    def _med(arr):
+        return round(float(statistics.median(arr)), 1) if arr else 0.0
+
+    user_medians = {
+        "all": {
+            "th": _med([r["threads"] for r in user_rows]),
+            "rep": _med([r["floors"] + r["lzl"] for r in user_rows]),
+            "tot": _med([r["total_msgs"] for r in user_rows]),
+            "tids": _med([r["unique_tids"] for r in user_rows]),
+            "agR": _med([r["agree_recv"] for r in user_rows]),
+            "days": _med([r["active_days"] for r in user_rows]),
+            "uai": _med([r["uai"] for r in user_rows]),
+        },
+        "active": {
+            "th": _med([r["threads"] for r in q_users]),
+            "rep": _med([r["floors"] + r["lzl"] for r in q_users]),
+            "tot": _med([r["total_msgs"] for r in q_users]),
+            "tids": _med([r["unique_tids"] for r in q_users]),
+            "agR": _med([r["agree_recv"] for r in q_users]),
+            "days": _med([r["active_days"] for r in q_users]),
+            "uai": _med([r["uai"] for r in q_users]),
+        },
+    }
+
+    def _pct_cut(pct):
+        idx = min(len(user_rows) - 1, max(0, int(len(user_rows) * pct)))
+        return user_rows[idx]["uai"] if user_rows else 0.0
+
+    t_legend = _pct_cut(0.01)
+    t_super = _pct_cut(0.05)
+    t_core = _pct_cut(0.18)
+    t_casual = _pct_cut(0.48)
+    tier_counts = Counter()
+    for r in user_rows:
+        if r["rk"] == 1:
+            tier_counts["king"] += 1
+        elif r["uai"] >= t_legend:
+            tier_counts["legend"] += 1
+        elif r["uai"] >= t_super:
+            tier_counts["super"] += 1
+        elif r["uai"] >= t_core:
+            tier_counts["core"] += 1
+        elif r["uai"] >= t_casual:
+            tier_counts["casual"] += 1
+        else:
+            tier_counts["lurker"] += 1
+    user_tiers = {
+        "thresholds": {
+            "legend": round(t_legend, 2),
+            "super": round(t_super, 2),
+            "core": round(t_core, 2),
+            "casual": round(t_casual, 2),
+        },
+        "counts": dict(tier_counts),
+        "total": len(user_rows),
+    }
+
     # Compact Top 100 active users for dashboard
     compact_users = [
         {
@@ -1334,6 +1445,9 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             eid: {"threads": est["threads"], "replies": est["replies"], "unique_uids": len(est["uids"])}
             for eid, est in ext_stats.items()
         },
+        "user_medians": user_medians,
+        "user_tiers": user_tiers,
+        "hot_threads": hot_threads_out,
         "rankings": [
             {
                 "rk": r["rank_dhi"],
@@ -1361,7 +1475,7 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                 "pkPct": round(100 * r["peak_day_share"], 1),
                 "tr7": r["trend_ratio"],
                 "daily": r["daily_series"],
-                "hot": [{"r": x["replies"], "v": x["views"], "d": x["day"], "t": x["title"][:44]} for x in r["top_threads"][:3]],
+                "hot": [{"r": x["replies"], "v": x["views"], "d": x["day"], "t": x["title"][:46], "tid": x["tid"]} for x in r["top_threads"][:6]],
                 "co": r["co_mentions"][:4],
                 "fans": r["top_fans"],
             }
@@ -1409,7 +1523,7 @@ def build_users_all_payload(payload, user_rows):
         ]
         # Sparse non-zero 30-day bins: [[dayIdx, val], ...]
         daily_sp = [[i, v] for i, v in enumerate(r["daily"]) if v > 0]
-        hot_c = [[h["r"], h["v"], h["d"], h["t"]] for h in r["hot"]]
+        hot_c = [[h["r"], h["v"], h["d"], h["t"], h["tid"]] for h in r["hot"][:3]]
         rows.append([
             r["uid"],
             r["name"],
@@ -1522,6 +1636,134 @@ def write_outputs(payload, discussed, user_rows, store):
     print("[TOP 5 USERS]     " + ", ".join(f"#{u['rk']} {u['name']}({u['uai']}·推{u['topS']}{u['topP']}%)" for u in payload["active_users"][:5]), flush=True)
 
 
+async def sync_avatars(store, payload, user_rows, use_proxy=False, max_users=300, concurrency=16):
+    """Incrementally fetch & pack 64x64 JPEG base64 avatars for Top 300 users + top fans + hot thread authors."""
+    import aiohttp
+    import aiotieba
+    from PIL import Image
+
+    existing = {}
+    if AVATARS_JSON_PATH.exists():
+        try:
+            old_obj = json.loads(AVATARS_JSON_PATH.read_text(encoding="utf-8"))
+            existing = dict(old_obj.get("b", {}))
+        except Exception:
+            existing = {}
+
+    target_uids = []
+    seen = set()
+
+    def add_uid(uid):
+        uid = int(uid or 0)
+        if uid > 0 and uid not in seen:
+            seen.add(uid)
+            target_uids.append(uid)
+
+    for r in user_rows[:max_users]:
+        add_uid(r["uid"])
+    for r in payload.get("rankings", [])[:40]:
+        for f in (r.get("fans") or [])[:3]:
+            add_uid(f.get("uid"))
+    for h in payload.get("hot_threads", [])[:60]:
+        add_uid(h.get("aid"))
+
+    users_reg = store.setdefault("users", {})
+    missing_uids = [uid for uid in target_uids if str(uid) not in existing]
+    print(f"[AVATAR] Target={len(target_uids)} | cached={len(target_uids) - len(missing_uids)} | missing={len(missing_uids)}", flush=True)
+
+    if missing_uids:
+        sem = asyncio.Semaphore(concurrency)
+        proxy_url = (os.environ.get("HTTPS_PROXY") or os.environ.get("HTTP_PROXY") or None) if use_proxy else None
+
+        # Step 1: resolve missing portraits via aiotieba get_user_info
+        need_portrait = []
+        for uid in missing_uids:
+            info = users_reg.get(str(uid))
+            if not info or len(info) < 3 or not info[2]:
+                need_portrait.append(uid)
+
+        if need_portrait:
+            t0 = time.time()
+            async with aiotieba.Client(proxy=use_proxy) as client:
+                async def resolve_one(uid):
+                    for attempt in range(2):
+                        try:
+                            async with sem:
+                                u = await client.get_user_info(uid)
+                            if u and getattr(u, "portrait", ""):
+                                update_user_registry(
+                                    users_reg,
+                                    uid,
+                                    getattr(u, "nick_name", "") or getattr(u, "user_name", ""),
+                                    getattr(u, "level", 0) or 0,
+                                    u.portrait,
+                                )
+                                return True
+                        except Exception:
+                            if attempt == 0:
+                                await asyncio.sleep(0.3)
+                    return False
+
+                res_list = await asyncio.gather(*(resolve_one(uid) for uid in need_portrait))
+            print(f"[AVATAR] Resolved portraits: {sum(res_list)}/{len(need_portrait)} in {time.time() - t0:.1f}s", flush=True)
+
+        # Step 2: download & compress 64x64 JPEG base64 thumbnails
+        t1 = time.time()
+        ok_cnt = 0
+        timeout = aiohttp.ClientTimeout(total=12)
+        async with aiohttp.ClientSession(timeout=timeout) as sess:
+            async def fetch_one(uid):
+                info = users_reg.get(str(uid))
+                portrait = info[2] if (info and len(info) >= 3) else ""
+                if not portrait:
+                    return uid, None
+                url = f"https://gss0.baidu.com/7Ls0a8Sm2Q5IlBGlnYG/sys/portrait/item/{portrait}"
+                for attempt in range(2):
+                    try:
+                        async with sem:
+                            async with sess.get(url, proxy=proxy_url) as resp:
+                                if resp.status != 200:
+                                    continue
+                                raw = await resp.read()
+                        if len(raw) < 100:
+                            continue
+                        im = Image.open(io.BytesIO(raw)).convert("RGB")
+                        w, h = im.size
+                        side = min(w, h)
+                        left = (w - side) // 2
+                        top = (h - side) // 2
+                        im = im.crop((left, top, left + side, top + side)).resize((64, 64), Image.LANCZOS)
+                        buf = io.BytesIO()
+                        im.save(buf, format="JPEG", quality=72, optimize=True)
+                        return uid, base64.b64encode(buf.getvalue()).decode("ascii")
+                    except Exception:
+                        if attempt == 0:
+                            await asyncio.sleep(0.25)
+                return uid, None
+
+            fetched = await asyncio.gather(*(fetch_one(uid) for uid in missing_uids))
+            for uid, b64 in fetched:
+                if b64:
+                    existing[str(uid)] = b64
+                    ok_cnt += 1
+        print(f"[AVATAR] Downloaded & packed: {ok_cnt}/{len(missing_uids)} in {time.time() - t1:.1f}s", flush=True)
+
+    # Keep only target UIDs (ordered cleanly by uid for minimal git diffs)
+    target_str_set = {str(u) for u in target_uids}
+    pruned = {k: existing[k] for k in sorted(existing.keys()) if k in target_str_set}
+
+    # Write 1 entry per line so daily git diffs stay minimal
+    with open(AVATARS_JSON_PATH, "w", encoding="utf-8", newline="\n") as f:
+        ts = payload["window"]["updated_at"]
+        f.write(f'{{"v":1,"updated_at":"{ts}","count":{len(pruned)},"b":{{\n')
+        items = list(pruned.items())
+        for idx, (k, v) in enumerate(items):
+            comma = "," if idx + 1 < len(items) else ""
+            f.write(f'"{k}":"{v}"{comma}\n')
+        f.write("}}\n")
+    print(f"[OUT] Wrote avatars.json ({AVATARS_JSON_PATH.stat().st_size:,} B, {len(pruned)} avatars)", flush=True)
+
+
 def load_cache():
     if CACHE_PATH.exists():
         with gzip.open(CACHE_PATH, "rt", encoding="utf-8") as gz:
@@ -1537,10 +1779,13 @@ def main():
     parser.add_argument("--seed-from", type=str, default="", help="Seed v2 cache from local threads_raw.jsonl + posts_full.jsonl dir")
     parser.add_argument("--seed-end-ts", type=int, default=0, help="Override end_ts when seeding")
     parser.add_argument("--recompute-only", action="store_true", help="Recompute outputs from existing local cache without Tieba network fetch")
+    parser.add_argument("--sync-avatars", action="store_true", help="Also run incremental avatar fetch when using --recompute-only")
+    parser.add_argument("--skip-avatars", action="store_true", help="Skip avatar fetch during normal sync")
     args = parser.parse_args()
 
     roster = compile_roster()
     ext_roster = compile_external()
+    use_proxy = args.proxy or bool(os.environ.get("TIEBA_USE_PROXY")) or bool(os.environ.get("HTTPS_PROXY"))
 
     if args.seed_from:
         store = seed_store_from_local_raw(args.seed_from, roster, ext_roster, end_ts=args.seed_end_ts or None)
@@ -1552,10 +1797,11 @@ def main():
         store = load_cache()
         end_ts = int(store.get("last_sync_ts") or time.time())
         payload, discussed, user_rows = compute_dashboard_outputs(store, roster, ext_roster, end_ts=end_ts)
+        if args.sync_avatars:
+            asyncio.run(sync_avatars(store, payload, user_rows, use_proxy=use_proxy, concurrency=args.concurrency))
         write_outputs(payload, discussed, user_rows, store)
         return
 
-    use_proxy = args.proxy or bool(os.environ.get("TIEBA_USE_PROXY")) or bool(os.environ.get("HTTPS_PROXY"))
     store = load_cache()
     try:
         store = asyncio.run(sync_tieba(store, roster, ext_roster, full=args.full, use_proxy=use_proxy, concurrency=args.concurrency))
@@ -1564,6 +1810,11 @@ def main():
         sys.exit(2)
 
     payload, discussed, user_rows = compute_dashboard_outputs(store, roster, ext_roster)
+    if not args.skip_avatars:
+        try:
+            asyncio.run(sync_avatars(store, payload, user_rows, use_proxy=use_proxy, concurrency=args.concurrency))
+        except Exception as exc:
+            print(f"[WARN] Avatar sync failed (continuing): {exc}", file=sys.stderr, flush=True)
     write_outputs(payload, discussed, user_rows, store)
 
 

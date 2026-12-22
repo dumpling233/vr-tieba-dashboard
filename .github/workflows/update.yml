@@ -64,7 +64,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json users_all.json vr_dhi_rankings.csv vr_uai_users.csv
+          git add data.json users_all.json avatars.json vr_dhi_rankings.csv vr_uai_users.csv
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
