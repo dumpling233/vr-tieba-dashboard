@@ -11,7 +11,6 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-# Allow importing vr_lexicon from scripts/
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_DIR = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -20,9 +19,11 @@ if str(SCRIPT_DIR) not in sys.path:
 from vr_lexicon import compile_external, compile_roster
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
+SCHEMA_VERSION = 2
 CACHE_PATH = REPO_DIR / "cache" / "thread_store.json.gz"
 DATA_JSON_PATH = REPO_DIR / "data.json"
 CSV_PATH = REPO_DIR / "vr_dhi_rankings.csv"
+USERS_CSV_PATH = REPO_DIR / "vr_uai_users.csv"
 
 
 def match_entities(text, compiled):
@@ -40,12 +41,33 @@ def match_entities(text, compiled):
     return res
 
 
-def extract_thread_record(t_meta, posts, roster, ext_roster):
-    """Extract compact entity-matched record for a single thread."""
+def update_user_registry(users_reg, uid, uname, ulvl=0):
+    if not uid:
+        return
+    k = str(uid)
+    clean_name = (uname or "").strip()
+    ulvl = int(ulvl or 0)
+    prev = users_reg.get(k)
+    if prev is None:
+        users_reg[k] = [clean_name or f"UID:{uid}", ulvl]
+    else:
+        if clean_name and (not prev[0] or prev[0].startswith("UID:") or len(clean_name) > 0):
+            prev[0] = clean_name
+        if ulvl > prev[1]:
+            prev[1] = ulvl
+
+
+def extract_thread_record(t_meta, posts, roster, ext_roster, users_reg):
+    """Extract compact entity-matched & user-activity record (schema v2) for a single thread."""
+    aid = int(t_meta.get("aid") or 0)
+    update_user_registry(users_reg, aid, t_meta.get("aname", ""), t_meta.get("alvl", 0))
+
     f1_text = ""
     for p in posts:
         if p["floor"] == 1:
             f1_text = p["text"]
+            if p.get("uid"):
+                update_user_registry(users_reg, int(p["uid"]), p.get("uname", ""), p.get("ulvl", 0))
             break
     op_text = (t_meta["title"] + "\n" + (f1_text or t_meta.get("text", ""))).strip()
     op_hits = match_entities(op_text, roster)
@@ -53,9 +75,26 @@ def extract_thread_record(t_meta, posts, roster, ext_roster):
 
     floors_cnt = 0
     lzl_cnt = 0
-    reply_uids = set()
+    # per-user stats inside this thread: uid -> [floor_cnt, lzl_cnt, agree_sum, set_of_day_epochs]
+    u_map = {}
     events = []      # [uid, ts, agree, is_lzl(0/1), hits_dict]
     ext_events = []  # [eid, uid, ts]
+
+    def record_u(uid, is_lzl, agree, ts):
+        if not uid:
+            return
+        day_ep = int(ts // 86400) * 86400 if ts > 0 else 0
+        rec = u_map.get(uid)
+        if rec is None:
+            rec = [0, 0, 0, set()]
+            u_map[uid] = rec
+        if is_lzl:
+            rec[1] += 1
+        else:
+            rec[0] += 1
+            rec[2] += int(agree or 0)
+        if day_ep:
+            rec[3].add(day_ep)
 
     for p in posts:
         if p["floor"] == 1:
@@ -63,8 +102,8 @@ def extract_thread_record(t_meta, posts, roster, ext_roster):
                 lzl_cnt += 1
                 uid = int(c.get("uid") or 0)
                 cts = int(c.get("t") or t_meta["ct"])
-                if uid:
-                    reply_uids.add(uid)
+                update_user_registry(users_reg, uid, c.get("uname", ""), 0)
+                record_u(uid, True, 0, cts)
                 ch = match_entities(c.get("text", ""), roster)
                 if ch:
                     events.append([uid, cts, 0, 1, ch])
@@ -76,8 +115,8 @@ def extract_thread_record(t_meta, posts, roster, ext_roster):
         uid = int(p.get("uid") or 0)
         pts = int(p.get("t") or t_meta["ct"])
         ag = int(p.get("agree") or 0)
-        if uid:
-            reply_uids.add(uid)
+        update_user_registry(users_reg, uid, p.get("uname", ""), p.get("ulvl", 0))
+        record_u(uid, False, ag, pts)
         ph = match_entities(p.get("text", ""), roster)
         if ph:
             events.append([uid, pts, ag, 0, ph])
@@ -88,13 +127,19 @@ def extract_thread_record(t_meta, posts, roster, ext_roster):
             lzl_cnt += 1
             cuid = int(c.get("uid") or 0)
             cts = int(c.get("t") or pts)
-            if cuid:
-                reply_uids.add(cuid)
+            update_user_registry(users_reg, cuid, c.get("uname", ""), 0)
+            record_u(cuid, True, 0, cts)
             ch = match_entities(c.get("text", ""), roster)
             if ch:
                 events.append([cuid, cts, 0, 1, ch])
             for eid in match_entities(c.get("text", ""), ext_roster):
                 ext_events.append([eid, cuid, cts])
+
+    # Compact list: [uid, floor_cnt, lzl_cnt, agree_sum, sorted_day_epochs]
+    reply_stats = [
+        [uid, v[0], v[1], v[2], sorted(v[3])]
+        for uid, v in u_map.items()
+    ]
 
     return {
         "tid": int(t_meta["tid"]),
@@ -104,7 +149,7 @@ def extract_thread_record(t_meta, posts, roster, ext_roster):
         "rep": int(t_meta["rep"]),
         "view": int(t_meta["view"]),
         "ag": int(t_meta["ag"]),
-        "aid": int(t_meta["aid"]),
+        "aid": aid,
         "top": bool(t_meta["top"]),
         "fetched_rep": int(t_meta["rep"]) if posts else 0,
         "fetched_lt": int(t_meta["lt"]) if posts else 0,
@@ -113,7 +158,7 @@ def extract_thread_record(t_meta, posts, roster, ext_roster):
         "ext_op": ext_op,
         "floors": floors_cnt,
         "lzl": lzl_cnt,
-        "reply_uids": sorted(reply_uids),
+        "reply_stats": reply_stats,
         "events": events,
         "ext_events": ext_events,
     }
@@ -130,6 +175,8 @@ def serialize_tieba_thread(t):
         "view": int(t.view_num or 0),
         "ag": int(t.agree or 0),
         "aid": int(t.user.user_id or 0) if t.user else 0,
+        "aname": (t.user.nick_name or t.user.user_name or "") if t.user else "",
+        "alvl": int(t.user.level or 0) if t.user else 0,
         "top": bool(t.is_top),
     }
 
@@ -139,6 +186,8 @@ def serialize_tieba_post(p):
         "pid": int(p.pid or 0),
         "floor": int(p.floor or 0),
         "uid": int(p.user.user_id or 0) if p.user else 0,
+        "uname": (p.user.nick_name or p.user.user_name or "") if p.user else "",
+        "ulvl": int(p.user.level or 0) if p.user else 0,
         "t": int(p.create_time or 0),
         "agree": int(p.agree or 0),
         "rnum": int(p.reply_num or 0),
@@ -147,6 +196,7 @@ def serialize_tieba_post(p):
             {
                 "cid": int(c.pid or 0),
                 "uid": int(c.user.user_id or 0) if c.user else 0,
+                "uname": (c.user.nick_name or c.user.user_name or "") if c.user else "",
                 "t": int(c.create_time or 0),
                 "text": c.text or "",
             }
@@ -191,7 +241,6 @@ async def fetch_one_thread_posts(client, sem, tid):
                         seen_pids.add(sp["pid"])
                         all_posts.append(sp)
 
-    # Fetch extra sub-comments for hot floors (rnum > 10)
     lzl_targets = [p for p in all_posts if p["rnum"] > len(p["comments"]) and p["rnum"] > 10]
     if lzl_targets:
         lzl_targets.sort(key=lambda x: x["rnum"], reverse=True)
@@ -210,6 +259,7 @@ async def fetch_one_thread_posts(client, sem, tid):
                         p["comments"].append({
                             "cid": cid,
                             "uid": int(c.user.user_id or 0) if c.user else 0,
+                            "uname": (c.user.nick_name or c.user.user_name or "") if c.user else "",
                             "t": int(c.create_time or 0),
                             "text": c.text or "",
                         })
@@ -224,24 +274,28 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
     cutoff_30d = now_ts - 30 * 86400
     last_sync_ts = int(store.get("last_sync_ts") or 0)
     threads_dict = store.setdefault("threads", {})
+    users_reg = store.setdefault("users", {})
 
-    # Decide incremental vs full bootstrap
-    is_incremental = (not full) and (len(threads_dict) >= 500) and (last_sync_ts > now_ts - 25 * 86400)
+    schema_ok = int(store.get("schema_version") or 0) == SCHEMA_VERSION
+    is_incremental = (not full) and schema_ok and (len(threads_dict) >= 500) and (last_sync_ts > now_ts - 25 * 86400)
+    if not is_incremental and not schema_ok and len(threads_dict) > 0:
+        print(f"[SYNC] Cache schema mismatch (got {store.get('schema_version')}, need {SCHEMA_VERSION}); running full rebuild.", flush=True)
+        threads_dict.clear()
+        users_reg.clear()
+
     mode_label = "INCREMENTAL" if is_incremental else "FULL_BOOTSTRAP"
-    print(f"[SYNC] Mode={mode_label} | existing_cached={len(threads_dict)} | last_sync={last_sync_ts} | proxy={use_proxy}", flush=True)
+    print(f"[SYNC] Mode={mode_label} | existing_cached={len(threads_dict)} | users_reg={len(users_reg)} | proxy={use_proxy}", flush=True)
 
     tc = aiotieba.TimeoutConfig(http_acquire_conn=20, http_read=15, http_connect=10)
     sem = asyncio.Semaphore(concurrency)
 
     async with aiotieba.Client(proxy=use_proxy, timeout=tc) as client:
-        # 1. Fast connectivity smoke test
         print("[SYNC] Running connectivity smoke test on vr信...", flush=True)
         probe = await client.get_threads("vr信", pn=1, rn=30, sort=aiotieba.ThreadSortType.REPLY)
         if probe.err or not probe.objs:
             raise RuntimeError(f"Smoke test failed on get_threads('vr信'): err={probe.err}, objs={len(probe.objs)}")
         print(f"[SYNC] Smoke test get_threads OK: got {len(probe.objs)} threads (forum={probe.forum.fname}, fid={probe.forum.fid})", flush=True)
 
-        # Quick get_posts smoke check on first non-top thread with replies
         sample_t = next((t for t in probe.objs if not t.is_top and t.reply_num > 0), None)
         if sample_t:
             p_probe = await client.get_posts(sample_t.tid, pn=1, rn=30, with_comments=True, comment_rn=4)
@@ -249,10 +303,9 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
                 raise RuntimeError(f"Smoke test failed on get_posts({sample_t.tid}): err={p_probe.err}")
             print(f"[SYNC] Smoke test get_posts OK: tid={sample_t.tid}, floors={len(p_probe.objs)}", flush=True)
 
-        seen_metas = {}  # tid -> t_meta
+        seen_metas = {}
 
         if is_incremental:
-            # Incremental sync: scan REPLY-sorted pages until max(last_time) < last_sync_ts - 3600
             sync_floor = last_sync_ts - 3600
             for pn in range(1, 35):
                 ts = None
@@ -262,7 +315,6 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
                         break
                     await asyncio.sleep(1.0 * (attempt + 1))
                 if not ts or ts.err or not ts.objs:
-                    print(f"[SYNC] REPLY pn={pn} error={ts.err if ts else None}, stopping.", flush=True)
                     break
                 non_top = [t for t in ts.objs if not t.is_top and t.last_time]
                 for t in ts.objs:
@@ -276,7 +328,6 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
                     break
                 await asyncio.sleep(0.15)
 
-            # Also scan top 3 CREATE pages to capture newly created zero-reply threads
             for pn in range(1, 4):
                 ts = await client.get_threads("vr信", pn=pn, rn=100, sort=aiotieba.ThreadSortType.CREATE)
                 if not ts.err and ts.objs:
@@ -286,7 +337,6 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
                             seen_metas.setdefault(m["tid"], m)
                 await asyncio.sleep(0.15)
         else:
-            # Full 30-day bootstrap
             consecutive_old = 0
             for pn in range(1, 100):
                 ts = None
@@ -316,7 +366,6 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
                     consecutive_old = 0
                 await asyncio.sleep(0.15)
 
-            # Active older threads
             for pn in range(1, 12):
                 ts = await client.get_threads("vr信", pn=pn, rn=100, sort=aiotieba.ThreadSortType.REPLY)
                 if not ts.err and ts.objs:
@@ -326,15 +375,14 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
                             seen_metas.setdefault(m["tid"], m)
                 await asyncio.sleep(0.15)
 
-        # Determine which threads need get_posts fetch
         to_fetch = []
         zero_rep_updated = 0
         for tid, m in seen_metas.items():
             key = str(tid)
             old = threads_dict.get(key)
+            update_user_registry(users_reg, m["aid"], m.get("aname", ""), m.get("alvl", 0))
             if m["rep"] == 0:
-                # No replies: update record directly from thread metadata
-                threads_dict[key] = extract_thread_record(m, [], roster, ext_roster)
+                threads_dict[key] = extract_thread_record(m, [], roster, ext_roster, users_reg)
                 zero_rep_updated += 1
                 continue
             needs_fetch = (
@@ -346,7 +394,6 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
             if needs_fetch:
                 to_fetch.append(m)
             else:
-                # Refresh view/agree counters without re-fetching posts
                 old["view"] = max(int(old.get("view") or 0), m["view"])
                 old["ag"] = max(int(old.get("ag") or 0), m["ag"])
                 old["lt"] = max(int(old.get("lt") or 0), m["lt"])
@@ -354,7 +401,6 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
         to_fetch.sort(key=lambda x: x["rep"], reverse=True)
         print(f"[SYNC] Threads seen={len(seen_metas)} | zero_reply_updated={zero_rep_updated} | to_fetch_posts={len(to_fetch)}", flush=True)
 
-        # Fetch posts in chunks
         fetched_ok = 0
         fetched_err = 0
         t0 = time.time()
@@ -366,24 +412,31 @@ async def sync_tieba(store, roster, ext_roster, *, full=False, use_proxy=False, 
                 if err or posts is None:
                     fetched_err += 1
                 else:
-                    threads_dict[str(m["tid"])] = extract_thread_record(m, posts, roster, ext_roster)
+                    threads_dict[str(m["tid"])] = extract_thread_record(m, posts, roster, ext_roster, users_reg)
                     fetched_ok += 1
-            if len(to_fetch) > 0:
+            if to_fetch:
                 dt = time.time() - t0
-                done = i + len(chunk)
-                print(f"[SYNC] Posts progress: {done}/{len(to_fetch)} (ok={fetched_ok}, err={fetched_err}, {dt:.1f}s)", flush=True)
+                print(f"[SYNC] Posts progress: {i + len(chunk)}/{len(to_fetch)} (ok={fetched_ok}, err={fetched_err}, {dt:.1f}s)", flush=True)
 
-    # Prune threads older than 32 days (keep 2-day buffer)
+    # Prune threads older than 32 days & drop orphan users
     prune_cutoff = now_ts - 32 * 86400
     before_prune = len(threads_dict)
+    active_uid_keys = set()
     for key in list(threads_dict.keys()):
         rec = threads_dict[key]
         if rec["ct"] < prune_cutoff and rec["lt"] < prune_cutoff:
             del threads_dict[key]
-    pruned = before_prune - len(threads_dict)
-    print(f"[SYNC] Pruned {pruned} expired threads (>32d). Active cache size: {len(threads_dict)}", flush=True)
+        else:
+            if rec["aid"]:
+                active_uid_keys.add(str(rec["aid"]))
+            for rs in rec.get("reply_stats", []):
+                active_uid_keys.add(str(rs[0]))
+    for uk in list(users_reg.keys()):
+        if uk not in active_uid_keys:
+            del users_reg[uk]
+    print(f"[SYNC] Pruned {before_prune - len(threads_dict)} expired threads. Active cache={len(threads_dict)}, users={len(users_reg)}", flush=True)
 
-    store["schema_version"] = 1
+    store["schema_version"] = SCHEMA_VERSION
     store["last_sync_ts"] = now_ts
     return store
 
@@ -399,6 +452,7 @@ def seed_store_from_local_raw(raw_dir, roster, ext_roster, end_ts=None):
                 posts_by_tid[int(d["tid"])] = d["posts"]
 
     threads_dict = {}
+    users_reg = {}
     max_ts = 0
     for t in threads_raw:
         if t.get("is_top"):
@@ -413,15 +467,17 @@ def seed_store_from_local_raw(raw_dir, roster, ext_roster, end_ts=None):
             "view": int(t.get("view_num") or 0),
             "ag": int(t.get("agree") or 0),
             "aid": int(t.get("author_id") or 0),
+            "aname": t.get("author_name") or "",
+            "alvl": int(t.get("author_level") or 0),
             "top": False,
         }
         max_ts = max(max_ts, m["ct"], m["lt"])
         posts = posts_by_tid.get(m["tid"], [])
-        threads_dict[str(m["tid"])] = extract_thread_record(m, posts, roster, ext_roster)
+        threads_dict[str(m["tid"])] = extract_thread_record(m, posts, roster, ext_roster, users_reg)
 
     sync_ts = int(end_ts) if end_ts else max_ts
-    print(f"[SEED] Built store with {len(threads_dict)} threads, last_sync_ts={sync_ts}", flush=True)
-    return {"schema_version": 1, "last_sync_ts": sync_ts, "threads": threads_dict}
+    print(f"[SEED] Built v2 store with {len(threads_dict)} threads, {len(users_reg)} users, last_sync_ts={sync_ts}", flush=True)
+    return {"schema_version": SCHEMA_VERSION, "last_sync_ts": sync_ts, "threads": threads_dict, "users": users_reg}
 
 
 def spearman_corr(xs, ys):
@@ -492,11 +548,13 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
     def bin_to_label(b):
         return (start_dt + datetime.timedelta(days=b + 1)).strftime("%m-%d")
 
+    users_reg = store.get("users", {})
     meta_by_id = {e["id"]: {k: e[k] for k in ("id", "en", "branch", "gen", "status")} for e in roster}
     all_records = list(store["threads"].values())
     month_threads = [r for r in all_records if start_ts <= r["ct"] <= end_ts and not r.get("top")]
     older_active = [r for r in all_records if r["ct"] < start_ts and r["lt"] >= start_ts and not r.get("top") and r.get("has_posts")]
 
+    # Streamer accumulators
     stats = {
         e["id"]: {
             "raw_op_threads": 0,
@@ -524,6 +582,26 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
     }
     ext_stats = {e["id"]: {"threads": 0, "replies": 0, "uids": set()} for e in ext_roster}
 
+    # User activity & streamer affinity accumulators
+    # uid -> dict
+    user_stats = defaultdict(lambda: {
+        "threads": 0,
+        "floors": 0,
+        "lzl": 0,
+        "capped_replies": 0.0,      # per-thread capped replies (anti single-thread spam)
+        "unique_tids": set(),
+        "thread_replies_recv": 0,
+        "thread_views_recv": 0,
+        "agree_recv": 0,
+        "impact_raw": 0.0,
+        "daily_bins": Counter(),    # bin 0..29 -> weighted user activity
+        "recent7": 0.0,
+        "prev7": 0.0,
+        "top_threads": [],          # (rep, view, tid, title, day_str)
+        # Per-streamer affinity: sid -> [op_w, explicit_mentions, implicit_replies, total_affinity_score, set_of_days]
+        "affinity": defaultdict(lambda: [0.0, 0, 0.0, 0.0, set()]),
+    })
+
     total_floors_scanned = 0
     total_lzl_scanned = 0
     all_uids = set()
@@ -532,23 +610,71 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
     daily_forum_replies = Counter()
 
     for rec in month_threads:
+        tid = rec["tid"]
         b_t = rolling_day_bin(rec["ct"])
+        t_is_recent7 = rec["ct"] >= recent7_ts
+        t_is_prev7 = prev7_ts <= rec["ct"] < recent7_ts
+        t_day_str = datetime.datetime.fromtimestamp(rec["ct"], TZ_CN).strftime("%m-%d")
+
         daily_forum_threads[b_t] += 1
         daily_forum_replies[b_t] += rec["rep"]
         total_floors_scanned += rec["floors"]
         total_lzl_scanned += rec["lzl"]
-        if rec["aid"]:
-            all_uids.add(rec["aid"])
-        for u in rec["reply_uids"]:
-            all_uids.add(u)
+
+        aid = rec["aid"]
+        if aid:
+            all_uids.add(aid)
+            ust = user_stats[aid]
+            ust["threads"] += 1
+            ust["unique_tids"].add(tid)
+            ust["thread_replies_recv"] += rec["rep"]
+            ust["thread_views_recv"] += rec["view"]
+            ust["agree_recv"] += rec["ag"]
+            t_imp = math.log1p(rec["rep"]) + 0.50 * math.log1p(rec["ag"]) + 0.25 * math.log1p(rec["view"] / 10.0)
+            ust["impact_raw"] += t_imp
+            ust["daily_bins"][b_t] += 2.5
+            if t_is_recent7:
+                ust["recent7"] += 2.5
+            elif t_is_prev7:
+                ust["prev7"] += 2.5
+            ust["top_threads"].append((rec["rep"], rec["view"], tid, rec["title"], t_day_str))
+
+        # Reply-level user stats from reply_stats
+        reply_uids_set = set()
+        for u_entry in rec.get("reply_stats", []):
+            uid, f_cnt, l_cnt, ag_sum, day_epochs = u_entry
+            if not uid:
+                continue
+            all_uids.add(uid)
+            reply_uids_set.add(uid)
+            ust = user_stats[uid]
+            ust["floors"] += f_cnt
+            ust["lzl"] += l_cnt
+            # Per-thread cap of 10 effective replies so 1 mega-water thread doesn't ruin UAI
+            eff_r = min(10.0, f_cnt + 0.7 * l_cnt)
+            ust["capped_replies"] += eff_r
+            ust["unique_tids"].add(tid)
+            ust["agree_recv"] += ag_sum
+            if ag_sum > 0:
+                ust["impact_raw"] += 0.45 * math.log1p(ag_sum)
+            if day_epochs:
+                per_day_w = eff_r / len(day_epochs)
+                for dep in day_epochs:
+                    bp = rolling_day_bin(dep + 43200) if dep >= start_ts - 86400 else b_t
+                    ust["daily_bins"][bp] += per_day_w
+                    if dep + 43200 >= recent7_ts:
+                        ust["recent7"] += per_day_w
+                    elif prev7_ts <= dep + 43200 < recent7_ts:
+                        ust["prev7"] += per_day_w
+            else:
+                ust["daily_bins"][b_t] += eff_r
 
         op_hits = rec["op_hits"]
         for eid in rec["ext_op"]:
             if eid in ext_stats:
                 ext_stats[eid]["threads"] += 1
-                if rec["aid"]:
-                    ext_stats[eid]["uids"].add(rec["aid"])
-
+                if aid:
+                    ext_stats[eid]["uids"].add(aid)
         for eid, uid, _ in rec["ext_events"]:
             if eid in ext_stats:
                 ext_stats[eid]["replies"] += 1
@@ -567,10 +693,6 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
         if is_mega_poll:
             mega_poll_count += 1
 
-        t_is_recent7 = rec["ct"] >= recent7_ts
-        t_is_prev7 = prev7_ts <= rec["ct"] < recent7_ts
-        t_day_str = datetime.datetime.fromtimestamp(rec["ct"], TZ_CN).strftime("%m-%d")
-
         k_op = len(op_hits)
         primary_sids = list(op_hits.keys()) if (1 <= k_op <= 4 and not is_mega_poll) else []
         if k_op > 0:
@@ -579,10 +701,10 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                     continue
                 st = stats[sid]
                 st["raw_op_threads"] += 1
-                if rec["aid"]:
-                    st["unique_authors"].add(rec["aid"])
-                    st["unique_users_explicit"].add(rec["aid"])
-                    st["unique_users_all"].add(rec["aid"])
+                if aid:
+                    st["unique_authors"].add(aid)
+                    st["unique_users_explicit"].add(aid)
+                    st["unique_users_all"].add(aid)
                 if k_op == 1:
                     st["solo_threads"] += 1
                 for other in op_hits:
@@ -597,8 +719,13 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                 w = (0.5 / len(primary_sids)) + 0.5 * (op_hits[sid] / tot_op_cnt)
                 st = stats[sid]
                 st["primary_threads_frac"] += w
-                if rec["aid"]:
-                    st["author_thread_counts"][rec["aid"]] += w
+                if aid:
+                    st["author_thread_counts"][aid] += w
+                    # User -> Streamer OP affinity (strong signal: 3.0 * share per topic thread!)
+                    aff = user_stats[aid]["affinity"][sid]
+                    aff[0] += w
+                    aff[3] += 3.0 * w
+                    aff[4].add(b_t)
                 st["topic_replies_sum"] += w * rec["rep"]
                 st["topic_views_sum"] += w * rec["view"]
                 st["topic_agree_sum"] += w * rec["ag"]
@@ -615,12 +742,13 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                 elif t_is_prev7:
                     st["prev7_activity"] += act
                 if k_op <= 2:
-                    st["top_threads"].append((rec["rep"], rec["view"], rec["tid"], rec["title"], t_day_str))
+                    st["top_threads"].append((rec["rep"], rec["view"], tid, rec["title"], t_day_str))
 
         user_mention_in_thread = Counter()
         thread_mention_cap = Counter()
         explicit_floor_cnt = 0
         explicit_lzl_cnt = 0
+        explicit_uid_in_thread = set()
 
         for uid, pts, agree, is_lzl_int, r_hits in rec["events"]:
             is_lzl = bool(is_lzl_int)
@@ -631,6 +759,8 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             b_p = rolling_day_bin(pts) if pts >= start_ts else b_t
             p_recent7 = pts >= recent7_ts
             p_prev7 = prev7_ts <= pts < recent7_ts
+            if uid:
+                explicit_uid_in_thread.add(uid)
             for sid in r_hits:
                 if sid not in stats:
                     continue
@@ -648,6 +778,11 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                         if thread_mention_cap[sid] < 25:
                             st["organic_reply_mentions"] += base_w * 0.35
                             thread_mention_cap[sid] += 1
+                        if uid:
+                            aff = user_stats[uid]["affinity"][sid]
+                            aff[1] += 1
+                            aff[3] += 0.35 * base_w
+                            aff[4].add(b_p)
                     else:
                         st["organic_reply_mentions"] += base_w
                         st["daily_bins"][b_p] += 0.2 * base_w
@@ -655,6 +790,11 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                             st["recent7_activity"] += 0.2 * base_w
                         elif p_prev7:
                             st["prev7_activity"] += 0.2 * base_w
+                        if uid:
+                            aff = user_stats[uid]["affinity"][sid]
+                            aff[1] += 1
+                            aff[3] += 1.0 * base_w
+                            aff[4].add(b_p)
                 if sid not in primary_sids and not is_mega_poll and agree > 0:
                     st["eng_score_raw"] += 0.25 * math.log1p(agree)
                 for other in r_hits:
@@ -670,8 +810,22 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             for sid in primary_sids:
                 if sid in stats:
                     stats[sid]["implicit_topic_replies"] += imp_val
-                    stats[sid]["unique_users_all"].update(rec["reply_uids"])
+                    stats[sid]["unique_users_all"].update(reply_uids_set)
+            # Also grant implicit participation affinity to commenters in focused threads
+            for u_entry in rec.get("reply_stats", []):
+                uid, f_cnt, l_cnt, _, day_epochs = u_entry
+                if not uid or uid in explicit_uid_in_thread:
+                    continue
+                eff_imp = min(4.0, f_cnt + 0.7 * l_cnt) * share
+                bp = rolling_day_bin(day_epochs[0] + 43200) if day_epochs else b_t
+                for sid in primary_sids:
+                    if sid in stats:
+                        aff = user_stats[uid]["affinity"][sid]
+                        aff[2] += eff_imp
+                        aff[3] += 0.50 * eff_imp
+                        aff[4].add(bp)
 
+    # Older active threads' recent replies
     older_replies_added = 0
     for rec in older_active:
         for uid, pts, _, is_lzl_int, r_hits in rec["events"]:
@@ -679,6 +833,15 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                 older_replies_added += 1
                 b_p = rolling_day_bin(pts)
                 base_w = 0.7 if is_lzl_int else 1.0
+                if uid:
+                    ust = user_stats[uid]
+                    if is_lzl_int:
+                        ust["lzl"] += 1
+                    else:
+                        ust["floors"] += 1
+                    ust["capped_replies"] += base_w
+                    ust["unique_tids"].add(rec["tid"])
+                    ust["daily_bins"][b_p] += base_w
                 for sid in r_hits:
                     if sid in stats:
                         stats[sid]["raw_reply_mentions"] += 1
@@ -686,8 +849,203 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                         if uid:
                             stats[sid]["unique_users_explicit"].add(uid)
                             stats[sid]["unique_users_all"].add(uid)
+                            aff = user_stats[uid]["affinity"][sid]
+                            aff[1] += 1
+                            aff[3] += 1.0 * base_w
+                            aff[4].add(b_p)
                         stats[sid]["daily_bins"][b_p] += 0.2 * base_w
 
+    # =====================================================================
+    # PART A: Compute VR-UAI (User Activity Index, 0-100) + Streamer Preference
+    # =====================================================================
+    user_rows = []
+    # Also build streamer -> list of devoted users
+    streamer_fans_raw = defaultdict(list)
+
+    for uid, ust in user_stats.items():
+        if not uid:
+            continue
+        total_msgs = ust["threads"] + ust["floors"] + ust["lzl"]
+        if total_msgs < 2:
+            continue
+
+        u_info = users_reg.get(str(uid), [f"UID:{uid}", 0])
+        uname = u_info[0] or f"UID:{uid}"
+        ulvl = int(u_info[1] or 0)
+
+        active_days = sum(1 for b in range(30) if ust["daily_bins"][b] >= 0.5)
+        tot_day_v = sum(ust["daily_bins"].values())
+        if tot_day_v > 0 and len(ust["daily_bins"]) > 1:
+            shannon = -sum((v / tot_day_v) * math.log(v / tot_day_v) for v in ust["daily_bins"].values() if v > 0)
+            norm_entropy = shannon / math.log(30.0)
+        else:
+            norm_entropy = 0.0
+        persist_raw = 0.60 * (active_days / 30.0) + 0.40 * norm_entropy
+
+        # Streamer preference profile for this user
+        aff_items = []
+        tot_aff = 0.0
+        for sid, a in ust["affinity"].items():
+            # a = [op_w, explicit_mentions, implicit_replies, total_affinity_score, days_set]
+            if a[3] > 0:
+                tot_aff += a[3]
+                aff_items.append((sid, a[0], a[1], a[2], a[3], len(a[4])))
+        aff_items.sort(key=lambda x: x[4], reverse=True)
+
+        prefs = []
+        top_sid = "综合/无明显单推"
+        top_share = 0.0
+        hhi = 0.0
+        if tot_aff > 0 and aff_items:
+            top_sid = aff_items[0][0]
+            top_share = aff_items[0][4] / tot_aff
+            hhi = sum((x[4] / tot_aff) ** 2 for x in aff_items)
+            for sid, op_w, exp_m, imp_r, score, d_cnt in aff_items[:5]:
+                prefs.append({
+                    "id": sid,
+                    "pct": round(100.0 * score / tot_aff, 1),
+                    "op": round(op_w, 1),
+                    "exp": int(exp_m),
+                    "imp": round(imp_r, 1),
+                    "sc": round(score, 1),
+                    "days": d_cnt,
+                })
+            # Register user in each streamer's fan pool (only meaningful engagement score >= 2.0)
+            for sid, op_w, exp_m, imp_r, score, d_cnt in aff_items:
+                if score >= 2.0:
+                    focus_pct = round(100.0 * score / tot_aff, 1)
+                    streamer_fans_raw[sid].append({
+                        "uid": uid,
+                        "name": uname,
+                        "lvl": ulvl,
+                        "op": round(op_w, 1),
+                        "exp": int(exp_m),
+                        "imp": round(imp_r, 1),
+                        "sc": round(score, 1),
+                        "days": d_cnt,
+                        "focus": focus_pct,
+                        "total_msgs": total_msgs,
+                    })
+
+        # Preference type label
+        if tot_aff < 2.0:
+            pref_type = "综合吃瓜/无特定偏好"
+        elif top_share >= 0.60:
+            pref_type = "铁血单推型"
+        elif top_share >= 0.35:
+            pref_type = "核心主推型"
+        else:
+            pref_type = "多推泛看型"
+
+        # 5 UAI dimensions (sqrt variance-stabilizing transform on count/breadth/impact)
+        udim_threads = math.sqrt(ust["threads"])
+        udim_replies = math.sqrt(ust["capped_replies"])
+        udim_breadth = math.sqrt(len(ust["unique_tids"]))
+        udim_impact = math.sqrt(ust["impact_raw"])
+        udim_persist = persist_raw
+
+        tr7 = (ust["recent7"] + 2.0) / (ust["prev7"] + 2.0)
+        top_t = sorted(ust["top_threads"], key=lambda x: x[0], reverse=True)[:3]
+
+        user_rows.append({
+            "uid": uid,
+            "name": uname,
+            "lvl": ulvl,
+            "threads": ust["threads"],
+            "floors": ust["floors"],
+            "lzl": ust["lzl"],
+            "total_msgs": total_msgs,
+            "capped_replies": round(ust["capped_replies"], 1),
+            "unique_tids": len(ust["unique_tids"]),
+            "thread_replies_recv": ust["thread_replies_recv"],
+            "thread_views_recv": ust["thread_views_recv"],
+            "agree_recv": ust["agree_recv"],
+            "active_days": active_days,
+            "entropy": round(norm_entropy, 3),
+            "tr7": round(tr7, 2),
+            "top_sid": top_sid,
+            "top_share": round(100.0 * top_share, 1),
+            "hhi": round(hhi, 3),
+            "pref_type": pref_type,
+            "prefs": prefs,
+            "daily": [round(ust["daily_bins"][b], 2) for b in range(30)],
+            "hot": [{"r": x[0], "v": x[1], "d": x[4], "t": x[3][:40]} for x in top_t],
+            "udim_threads": udim_threads,
+            "udim_replies": udim_replies,
+            "udim_breadth": udim_breadth,
+            "udim_impact": udim_impact,
+            "udim_persist": udim_persist,
+        })
+
+    # Normalize VR-UAI (0-100) using 99.8th percentile / max anchor so 1 extreme bot doesn't squash everyone,
+    # actually max anchor is transparent and consistent with VR-DHI!
+    u_dims = ["udim_threads", "udim_replies", "udim_breadth", "udim_impact", "udim_persist"]
+    u_max = {d: max((r[d] for r in user_rows), default=1.0) or 1.0 for d in u_dims}
+    WU = {"udim_threads": 0.30, "udim_replies": 0.25, "udim_breadth": 0.20, "udim_impact": 0.15, "udim_persist": 0.10}
+
+    u_top80_pool = sorted(user_rows, key=lambda x: x["total_msgs"], reverse=True)[:80]
+    u_ew = entropy_weights([{d: r[d] for d in u_dims} for r in u_top80_pool]) if len(u_top80_pool) >= 5 else WU
+
+    for r in user_rows:
+        st_th = 100.0 * r["udim_threads"] / u_max["udim_threads"]
+        st_rp = 100.0 * r["udim_replies"] / u_max["udim_replies"]
+        st_br = 100.0 * r["udim_breadth"] / u_max["udim_breadth"]
+        st_im = 100.0 * r["udim_impact"] / u_max["udim_impact"]
+        st_pe = 100.0 * r["udim_persist"] / u_max["udim_persist"]
+        uai = (
+            WU["udim_threads"] * st_th
+            + WU["udim_replies"] * st_rp
+            + WU["udim_breadth"] * st_br
+            + WU["udim_impact"] * st_im
+            + WU["udim_persist"] * st_pe
+        )
+        uai_ew = (
+            u_ew["udim_threads"] * st_th
+            + u_ew["udim_replies"] * st_rp
+            + u_ew["udim_breadth"] * st_br
+            + u_ew["udim_impact"] * st_im
+            + u_ew["udim_persist"] * st_pe
+        )
+        r["s_u"] = [round(st_th, 1), round(st_rp, 1), round(st_br, 1), round(st_im, 1), round(st_pe, 1)]
+        r["uai"] = round(uai, 2)
+        r["uai_ew"] = round(uai_ew, 2)
+
+        # User activity style label
+        if st_th >= 55 and st_th - st_rp >= 15:
+            r["role"] = "高频发帖主力"
+        elif st_rp >= 55 and st_br >= 55 and st_th < 30:
+            r["role"] = "跨帖活跃回帖王"
+        elif st_im >= 55 and r["threads"] >= 5 and (r["thread_replies_recv"] / max(r["threads"], 1)) >= 25:
+            r["role"] = "爆帖/深度产出型"
+        elif r["active_days"] >= 26:
+            r["role"] = "全月常驻核心"
+        else:
+            r["role"] = "高频活跃吧友"
+
+    user_rows.sort(key=lambda x: x["uai"], reverse=True)
+    for idx, r in enumerate(user_rows, 1):
+        r["rk"] = idx
+    for idx, r in enumerate(sorted(user_rows, key=lambda x: x["total_msgs"], reverse=True), 1):
+        r["rn"] = idx
+
+    u_t80 = user_rows[:80]
+    u_corr_ew = spearman_corr([r["uai"] for r in u_t80], [r["uai_ew"] for r in u_t80])
+    u_corr_naive = spearman_corr([r["uai"] for r in u_t80], [r["total_msgs"] for r in u_t80])
+
+    # Lookup map of uai_rk for enriching streamer top fans
+    uid_to_uai = {r["uid"]: (r["rk"], r["uai"]) for r in user_rows}
+    streamer_top_fans = {}
+    for sid, fans in streamer_fans_raw.items():
+        fans.sort(key=lambda x: (x["sc"], x["op"], x["exp"]), reverse=True)
+        top_list = []
+        for f in fans[:8]:
+            u_rk, u_uai = uid_to_uai.get(f["uid"], (0, 0.0))
+            top_list.append({**f, "u_rk": u_rk, "uai": u_uai})
+        streamer_top_fans[sid] = top_list
+
+    # =====================================================================
+    # PART B: Compute VR-DHI (Streamer Discussion Heat Index, 0-100)
+    # =====================================================================
     rows = []
     for e in roster:
         sid = e["id"]
@@ -767,6 +1125,7 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             "daily_series": [round(st["daily_bins"][b], 2) for b in range(30)],
             "top_threads": [{"replies": x[0], "views": x[1], "tid": x[2], "title": x[3], "day": x[4]} for x in top_t],
             "co_mentions": st["co_mentions"].most_common(6),
+            "top_fans": streamer_top_fans.get(sid, []),
         })
 
     discussed = [r for r in rows if r["naive_total"] >= 1]
@@ -888,6 +1247,37 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             a, b = sorted([r["id"], other])
             pair_cnt[(a, b)] = max(pair_cnt[(a, b)], cnt)
 
+    # Compact Top 100 active users for dashboard
+    compact_users = [
+        {
+            "rk": r["rk"],
+            "rn": r["rn"],
+            "uid": r["uid"],
+            "name": r["name"],
+            "lvl": r["lvl"],
+            "uai": r["uai"],
+            "s": r["s_u"],
+            "th": r["threads"],
+            "fl": r["floors"],
+            "lz": r["lzl"],
+            "tot": r["total_msgs"],
+            "tids": r["unique_tids"],
+            "repR": r["thread_replies_recv"],
+            "agR": r["agree_recv"],
+            "days": r["active_days"],
+            "ent": r["entropy"],
+            "tr7": r["tr7"],
+            "role": r["role"],
+            "pType": r["pref_type"],
+            "topS": r["top_sid"],
+            "topP": r["top_share"],
+            "prefs": r["prefs"],
+            "daily": r["daily"],
+            "hot": r["hot"],
+        }
+        for r in user_rows[:100]
+    ]
+
     compact_payload = {
         "window": {
             "start": start_dt.strftime("%Y-%m-%d %H:%M"),
@@ -906,16 +1296,21 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             "total_replies_raw_sum": sum(r["rep"] for r in month_threads),
             "total_views_raw_sum": sum(r["view"] for r in month_threads),
             "unique_active_uids": len(all_uids),
+            "qualified_users_count": len(user_rows),
             "mega_poll_threads_count": mega_poll_count,
             "daily_forum_threads": [daily_forum_threads[b] for b in range(30)],
             "daily_forum_replies": [daily_forum_replies[b] for b in range(30)],
         },
         "weights": W,
         "entropy_weights": {k: round(v, 4) for k, v in ew.items()},
+        "user_weights": WU,
+        "user_entropy_weights": {k: round(v, 4) for k, v in u_ew.items()},
         "validation": {
             "spearman_dhi_vs_entropy_top40": round(c_ew, 4),
             "spearman_dhi_vs_log_top40": round(c_log, 4),
             "spearman_dhi_vs_naive_top40": round(c_naive, 4),
+            "spearman_uai_vs_entropy_top80": round(u_corr_ew, 4),
+            "spearman_uai_vs_naive_top80": round(u_corr_naive, 4),
         },
         "generation_summary": {
             g: {
@@ -962,15 +1357,17 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                 "daily": r["daily_series"],
                 "hot": [{"r": x["replies"], "v": x["views"], "d": x["day"], "t": x["title"][:44]} for x in r["top_threads"][:3]],
                 "co": r["co_mentions"][:4],
+                "fans": r["top_fans"],
             }
             for r in discussed[:60]
         ],
+        "active_users": compact_users,
     }
 
-    return compact_payload, discussed
+    return compact_payload, discussed, user_rows
 
 
-def write_outputs(payload, discussed, store):
+def write_outputs(payload, discussed, user_rows, store):
     CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(CACHE_PATH, "wt", encoding="utf-8") as gz:
         json.dump(store, gz, ensure_ascii=False, separators=(",", ":"))
@@ -1001,28 +1398,51 @@ def write_outputs(payload, discussed, store):
         for r in discussed:
             w.writerow([r.get(k, "") for k, _ in cols])
 
+    # Export Top 300 active users CSV
+    u_header = [
+        "UAI排名", "发言总量排名", "UID", "用户昵称", "贴吧等级", "VR-UAI综合活跃度",
+        "发帖分", "回帖分", "跨帖广度分", "社区反响分", "持续分",
+        "发帖数", "楼层回复数", "楼中楼数", "发言总数", "参与不同帖数",
+        "主帖收获回复", "获赞总数", "活跃天数(30天)", "近7日势头",
+        "发言形态", "偏好类型", "头号偏好主播", "头号偏好占比(%)", "Top5主播偏好明细"
+    ]
+    with open(USERS_CSV_PATH, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(u_header)
+        for r in user_rows[:300]:
+            pref_str = " / ".join(f"{p['id']}({p['pct']}%)" for p in r["prefs"])
+            w.writerow([
+                r["rk"], r["rn"], r["uid"], r["name"], r["lvl"], r["uai"],
+                r["s_u"][0], r["s_u"][1], r["s_u"][2], r["s_u"][3], r["s_u"][4],
+                r["threads"], r["floors"], r["lzl"], r["total_msgs"], r["unique_tids"],
+                r["thread_replies_recv"], r["agree_recv"], r["active_days"], r["tr7"],
+                r["role"], r["pref_type"], r["top_sid"], r["top_share"], pref_str
+            ])
+
     print(
         f"[OUT] Wrote data.json ({DATA_JSON_PATH.stat().st_size:,} B), "
-        f"vr_dhi_rankings.csv ({len(discussed)} rows), "
+        f"vr_dhi_rankings.csv ({len(discussed)} streamers), "
+        f"vr_uai_users.csv ({min(len(user_rows), 300)}/{len(user_rows)} users), "
         f"cache/thread_store.json.gz ({CACHE_PATH.stat().st_size:,} B)",
         flush=True,
     )
-    print(f"[TOP 5] " + ", ".join(f"#{r['rk']} {r['id']}({r['dhi']})" for r in payload["rankings"][:5]), flush=True)
+    print("[TOP 5 STREAMERS] " + ", ".join(f"#{r['rk']} {r['id']}({r['dhi']})" for r in payload["rankings"][:5]), flush=True)
+    print("[TOP 5 USERS]     " + ", ".join(f"#{u['rk']} {u['name']}({u['uai']}·推{u['topS']}{u['topP']}%)" for u in payload["active_users"][:5]), flush=True)
 
 
 def load_cache():
     if CACHE_PATH.exists():
         with gzip.open(CACHE_PATH, "rt", encoding="utf-8") as gz:
             return json.load(gz)
-    return {"schema_version": 1, "last_sync_ts": 0, "threads": {}}
+    return {"schema_version": SCHEMA_VERSION, "last_sync_ts": 0, "threads": {}, "users": {}}
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Incremental vr信吧 VR-DHI updater")
+    parser = argparse.ArgumentParser(description="Incremental vr信吧 VR-DHI & VR-UAI updater")
     parser.add_argument("--full", action="store_true", help="Force full 30-day bootstrap fetch")
     parser.add_argument("--proxy", action="store_true", help="Honor system/env proxy in aiotieba")
     parser.add_argument("--concurrency", type=int, default=16, help="Concurrent get_posts requests")
-    parser.add_argument("--seed-from", type=str, default="", help="Seed cache from local threads_raw.jsonl + posts_full.jsonl dir")
+    parser.add_argument("--seed-from", type=str, default="", help="Seed v2 cache from local threads_raw.jsonl + posts_full.jsonl dir")
     parser.add_argument("--seed-end-ts", type=int, default=0, help="Override end_ts when seeding")
     args = parser.parse_args()
 
@@ -1031,8 +1451,8 @@ def main():
 
     if args.seed_from:
         store = seed_store_from_local_raw(args.seed_from, roster, ext_roster, end_ts=args.seed_end_ts or None)
-        payload, discussed = compute_dashboard_outputs(store, roster, ext_roster, end_ts=args.seed_end_ts or None)
-        write_outputs(payload, discussed, store)
+        payload, discussed, user_rows = compute_dashboard_outputs(store, roster, ext_roster, end_ts=args.seed_end_ts or None)
+        write_outputs(payload, discussed, user_rows, store)
         return
 
     use_proxy = args.proxy or bool(os.environ.get("TIEBA_USE_PROXY")) or bool(os.environ.get("HTTPS_PROXY"))
@@ -1043,8 +1463,8 @@ def main():
         print(f"[ERROR] Tieba sync failed: {exc}", file=sys.stderr, flush=True)
         sys.exit(2)
 
-    payload, discussed = compute_dashboard_outputs(store, roster, ext_roster)
-    write_outputs(payload, discussed, store)
+    payload, discussed, user_rows = compute_dashboard_outputs(store, roster, ext_roster)
+    write_outputs(payload, discussed, user_rows, store)
 
 
 if __name__ == "__main__":

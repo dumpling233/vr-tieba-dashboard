@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>vr信吧 VirtuaReal 主播讨论度热度看板（VR-DHI）</title>
-  <meta name="description" content="基于 vr信吧 近30天全量帖子与回复自动持续更新的 VirtuaReal 主播综合讨论度指数（VR-DHI）交互看板。" />
+  <title>vr信吧 VirtuaReal 主播热度与活跃吧友看板（VR-DHI & VR-UAI）</title>
+  <meta name="description" content="基于 vr信吧 近30天全量帖子与回复自动持续更新的 VirtuaReal 主播讨论度指数（VR-DHI）、活跃吧友指数（VR-UAI）及主播偏好分析看板。" />
   <style>
     :root {
       --bg: #f8fafc;
@@ -84,7 +84,7 @@
     .badge {
       display: inline-flex;
       align-items: center;
-      padding: 2px 10px;
+      padding: 2px 9px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 500;
@@ -94,6 +94,15 @@
     .badge-live {
       background: rgba(5, 150, 105, 0.14);
       color: var(--success);
+    }
+    .badge-link {
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .badge-link:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
     }
     .muted { color: var(--muted); }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
@@ -135,7 +144,7 @@
 
     .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
     .slider-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-    .master-detail { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 16px; align-items: start; }
+    .master-detail { display: grid; grid-template-columns: minmax(0, 7.6fr) minmax(0, 4.4fr); gap: 16px; align-items: start; }
     .two-col { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; }
     .ext-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .mini-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -153,7 +162,7 @@
       h1 { font-size: 18px; }
     }
 
-    .kpi-val { font-size: 20px; font-weight: 700; margin: 2px 0; }
+    .kpi-val { font-size: 19px; font-weight: 700; margin: 2px 0; }
     .divider { border-top: 1px solid var(--border-soft); padding-top: 12px; }
     .hidden { display: none !important; }
 
@@ -170,21 +179,21 @@
     td { padding: 8px; white-space: nowrap; }
     .num { text-align: right; }
 
-    .bar-track { height: 8px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; flex: 1; min-width: 64px; }
+    .bar-track { height: 8px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; flex: 1; min-width: 56px; }
     .bar-track-sm { height: 6px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 999px; }
     input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
-    input[type="text"] {
+    input[type="text"], select {
       padding: 6px 10px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--fg);
       font-size: 12px;
-      width: 220px;
       max-width: 100%;
     }
-    input[type="text"]:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+    input[type="text"] { width: 200px; }
+    input[type="text"]:focus, select:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
 
     .detail-sticky { position: sticky; top: 16px; }
     .sub-box {
@@ -193,6 +202,15 @@
       background: var(--bg);
       border: 1px solid var(--border-soft);
     }
+    .fan-row {
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .fan-row.clickable { cursor: pointer; }
+    .fan-row.clickable:hover { border-color: var(--primary); background: var(--primary-soft); }
     .scroll-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
     svg text { font-size: 12px; fill: var(--muted); }
     .footer {
@@ -219,25 +237,25 @@
           <span class="badge badge-live">自动持续更新 · 滚动30天</span>
           <span id="window-label" class="xs muted mono">数据加载中...</span>
         </div>
-        <h1>VirtuaReal 主播讨论度综合热度看板（VR-DHI）</h1>
-        <p class="xs muted">基于百度贴吧 vr信吧 近30天全量帖子与回复实时计算，融合主题声量、自然提及、独立人群 UV、互动共鸣与时间持续性五大维度</p>
+        <h1>vr信吧 主播热度与活跃吧友看板（VR-DHI &amp; VR-UAI）</h1>
+        <p class="xs muted">全量追踪 VirtuaReal 主播讨论热度（VR-DHI）、高活跃吧友画像与主播偏好（VR-UAI），支持主播与热衷吧友双向联动下钻</p>
       </div>
       <div class="row">
         <div class="scroll-row">
-          <button data-tab="leaderboard" class="btn tab-btn active">总榜与权重模拟</button>
-          <button data-tab="trends" class="btn tab-btn">30天热度趋势</button>
-          <button data-tab="structure" class="btn tab-btn">代际结构与共现</button>
+          <button data-tab="leaderboard" class="btn tab-btn active">主播热度榜</button>
+          <button data-tab="users" class="btn tab-btn">活跃吧友榜</button>
+          <button data-tab="trends" class="btn tab-btn">30天趋势</button>
+          <button data-tab="structure" class="btn tab-btn">代际与共现</button>
           <button data-tab="method" class="btn tab-btn">指标说明</button>
         </div>
-        <a href="./vr_dhi_rankings.csv" download="vr_dhi_rankings.csv" class="btn">下载全员 CSV</a>
+        <a href="./vr_dhi_rankings.csv" download="vr_dhi_rankings.csv" class="btn">主播 CSV</a>
+        <a href="./vr_uai_users.csv" download="vr_uai_users.csv" class="btn">吧友 CSV</a>
         <button id="theme-toggle" class="btn" title="切换浅色/深色主题">切换主题</button>
       </div>
     </header>
 
-    <!-- Loading / Error Banner -->
     <div id="status-banner" class="card status-banner">正在加载最新统计数据（data.json）…</div>
 
-    <!-- App Root (shown once data.json loads) -->
     <div id="app-root" class="stack-lg hidden">
       <!-- KPI Cards -->
       <section class="kpi-grid">
@@ -257,23 +275,23 @@
           <div id="kpi-uv-sub" class="xs muted">-</div>
         </div>
         <div class="card card-pad">
-          <div class="xs muted">当前热度榜首</div>
+          <div class="xs muted">主播热度榜首</div>
           <div id="kpi-top1" class="kpi-val mono" style="color:var(--c1)">-</div>
           <div id="kpi-top1-sub" class="xs muted">-</div>
         </div>
         <div class="card card-pad">
-          <div class="xs muted">熵权法秩相关</div>
-          <div id="kpi-rho" class="kpi-val mono" style="color:var(--success)">-</div>
-          <div id="kpi-rho-sub" class="xs muted">-</div>
+          <div class="xs muted">最活跃吧友 #1</div>
+          <div id="kpi-topu" class="kpi-val mono" style="color:var(--c3)">-</div>
+          <div id="kpi-topu-sub" class="xs muted">-</div>
         </div>
       </section>
 
-      <!-- TAB 1: Leaderboard -->
+      <!-- ==================== TAB 1: STREAMERS (VR-DHI) ==================== -->
       <main id="tab-leaderboard" class="stack-md">
         <section class="card card-pad stack-md">
           <div class="between">
             <div class="row">
-              <span class="xs" style="font-weight:600;">指标权重实验室</span>
+              <span class="xs" style="font-weight:600;">主播热度权重实验室（VR-DHI）</span>
               <button data-preset="default" class="btn btn-sm preset-btn active">默认 VR-DHI</button>
               <button data-preset="entropy" class="btn btn-sm preset-btn">客观熵权法</button>
               <button data-preset="audience" class="btn btn-sm preset-btn">人群共识优先</button>
@@ -328,7 +346,7 @@
                     <th>排名 (Δ朴素)</th>
                     <th>主播</th>
                     <th>期数</th>
-                    <th style="min-width:155px;">VR-DHI 指数</th>
+                    <th style="min-width:148px;">VR-DHI 指数</th>
                     <th class="num">主帖</th>
                     <th class="num">回复提及</th>
                     <th class="num">UV</th>
@@ -347,7 +365,90 @@
         </section>
       </main>
 
-      <!-- TAB 2: Trends -->
+      <!-- ==================== TAB 2: ACTIVE USERS (VR-UAI) ==================== -->
+      <main id="tab-users" class="hidden stack-md">
+        <section class="card card-pad stack-md">
+          <div class="between">
+            <div class="row">
+              <span class="xs" style="font-weight:600;">活跃吧友权重实验室（VR-UAI）</span>
+              <button data-upreset="default" class="btn btn-sm upreset-btn active">默认 VR-UAI</button>
+              <button data-upreset="entropy" class="btn btn-sm upreset-btn">客观熵权法</button>
+              <button data-upreset="poster" class="btn btn-sm upreset-btn">发帖产出优先</button>
+              <button data-upreset="replier" class="btn btn-sm upreset-btn">跨帖回帖优先</button>
+            </div>
+            <button id="toggle-usliders" class="link-btn">展开 / 收起滑块</button>
+          </div>
+
+          <div id="usliders-panel" class="slider-grid divider hidden">
+            <label class="stack-sm xs">
+              <div class="between"><span class="muted">发帖贡献</span><span id="uw-val-0" class="mono" style="font-weight:600">30%</span></div>
+              <input type="range" data-uwidx="0" min="0" max="60" value="30" class="uw-slider" />
+            </label>
+            <label class="stack-sm xs">
+              <div class="between"><span class="muted">去水回帖</span><span id="uw-val-1" class="mono" style="font-weight:600">25%</span></div>
+              <input type="range" data-uwidx="1" min="0" max="60" value="25" class="uw-slider" />
+            </label>
+            <label class="stack-sm xs">
+              <div class="between"><span class="muted">跨帖广度</span><span id="uw-val-2" class="mono" style="font-weight:600">20%</span></div>
+              <input type="range" data-uwidx="2" min="0" max="60" value="20" class="uw-slider" />
+            </label>
+            <label class="stack-sm xs">
+              <div class="between"><span class="muted">社区反响</span><span id="uw-val-3" class="mono" style="font-weight:600">15%</span></div>
+              <input type="range" data-uwidx="3" min="0" max="60" value="15" class="uw-slider" />
+            </label>
+            <label class="stack-sm xs">
+              <div class="between"><span class="muted">活跃持续性</span><span id="uw-val-4" class="mono" style="font-weight:600">10%</span></div>
+              <input type="range" data-uwidx="4" min="0" max="40" value="10" class="uw-slider" />
+            </label>
+          </div>
+
+          <div class="between divider">
+            <div class="scroll-row">
+              <button data-ufilter="all" class="btn btn-sm ufilter-btn active">全部 Top 100</button>
+              <button data-ufilter="single" class="btn btn-sm ufilter-btn">铁血单推 (≥60%)</button>
+              <button data-ufilter="core" class="btn btn-sm ufilter-btn">核心主推 (35–60%)</button>
+              <button data-ufilter="multi" class="btn btn-sm ufilter-btn">多推泛看 (&lt;35%)</button>
+              <button data-ufilter="poster" class="btn btn-sm ufilter-btn">高频发帖主力</button>
+              <button data-ufilter="impact" class="btn btn-sm ufilter-btn">爆帖/深度产出</button>
+            </div>
+            <div class="row">
+              <select id="user-streamer-filter" title="按偏好主播筛选">
+                <option value="">按偏好主播筛选：全部</option>
+              </select>
+              <input id="user-search-input" type="text" placeholder="搜索吧友昵称 / 偏好主播..." />
+            </div>
+          </div>
+        </section>
+
+        <section class="master-detail">
+          <div class="card" style="overflow:hidden;">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>排名 (Δ发言)</th>
+                    <th>活跃吧友</th>
+                    <th style="min-width:142px;">VR-UAI 活跃度</th>
+                    <th class="num">发帖</th>
+                    <th class="num">回帖+楼中楼</th>
+                    <th class="num">跨帖</th>
+                    <th class="num">活跃天</th>
+                    <th>头号偏好主播</th>
+                    <th>偏好类型</th>
+                  </tr>
+                </thead>
+                <tbody id="user-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="card card-pad detail-sticky">
+            <div id="user-detail-content" class="stack-md"></div>
+          </aside>
+        </section>
+      </main>
+
+      <!-- ==================== TAB 3: TRENDS ==================== -->
       <main id="tab-trends" class="hidden stack-md">
         <section class="card card-pad stack-md">
           <div class="between">
@@ -377,7 +478,7 @@
         </section>
       </main>
 
-      <!-- TAB 3: Structure -->
+      <!-- ==================== TAB 4: STRUCTURE ==================== -->
       <main id="tab-structure" class="hidden stack-md">
         <div class="two-col">
           <section class="card card-pad stack-md">
@@ -403,34 +504,61 @@
         </section>
       </main>
 
-      <!-- TAB 4: Methodology -->
+      <!-- ==================== TAB 5: METHODOLOGY ==================== -->
       <main id="tab-method" class="hidden stack-md">
         <section class="card card-pad stack-md">
-          <h2>VR-DHI（VirtuaReal Discussion Heat Index）指标构建与去噪说明</h2>
-          <p class="sm muted">相较于朴素的“主题帖数 + 回复提及次数”，贴吧实测中存在单人水怪日更控榜、巨型全员投票帖畸变、专帖楼层不重复点名漏算、单日脉冲 vs 全月稳态混淆等痛点。VR-DHI 通过五个互补维度构造单一 0–100 综合热度值：</p>
+          <h2>一、主播讨论度综合热度指数（VR-DHI，0–100）</h2>
+          <p class="sm muted">针对贴吧中单人打卡刷屏、巨型投票帖畸变、专帖隐性讨论漏算等偏差，VR-DHI 通过五个互补维度构造单一热度值（前四项经泊松方差稳定变换 √x 后归一化至 0–100）：</p>
           <div class="ext-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
             <div class="sub-box stack-sm">
               <div class="xs" style="font-weight:600;color:var(--c1);">1. 主题声量（25%）</div>
-              <p class="xs muted">聚焦 1–4 位主角的专帖按份额分摊，并对同一作者反复发帖施加 2√c − 1 亚线性衰减，有效压制每日打卡刷屏。</p>
+              <p class="xs muted">聚焦 1–4 位主角的专帖按份额分摊，并对单作者反复发帖施加 2√c − 1 衰减，压制每日打卡刷屏。</p>
             </div>
             <div class="sub-box stack-sm">
               <div class="xs" style="font-weight:600;color:var(--c2);">2. 自然提及（20%）</div>
-              <p class="xs muted">统计全吧所有楼层与楼中楼的显式提及，单人单帖上限 2 次，对香草榜等巨型投票帖降权 0.35× 并封顶。</p>
+              <p class="xs muted">全吧楼层与楼中楼显式提及，单人单帖上限 2 次，巨型投票/全员盘点帖降权 0.35× 并封顶。</p>
             </div>
             <div class="sub-box stack-sm">
               <div class="xs" style="font-weight:600;color:var(--c3);">3. 人群广度 UV（25%）</div>
-              <p class="xs muted">合并主帖归属参与用户与外部显式提及用户，按贴吧真实 UID 去重，衡量跨圈层真实讨论群众基础。</p>
+              <p class="xs muted">合并主帖归属参与用户与外部显式提及用户，按真实 UID 去重，反映跨圈层群众基础。</p>
             </div>
             <div class="sub-box stack-sm">
               <div class="xs" style="font-weight:600;color:var(--c4);">4. 互动共鸣（20%）</div>
-              <p class="xs muted">单帖内以对数压缩融合回复数、点赞数（Agree）与浏览量（Views），纳入沉默围观曝光与社区情绪共鸣。</p>
+              <p class="xs muted">单帖内以对数压缩融合回复数、点赞数（Agree）与浏览量，纳入沉默围观与情绪共鸣。</p>
             </div>
             <div class="sub-box stack-sm">
               <div class="xs" style="font-weight:600;color:var(--c5);">5. 时间持续性（10%）</div>
-              <p class="xs muted">30 天活跃天数占比（60%）+ 30 天香农时间分布均匀熵（40%），区分全月常驻热点与单日事件脉冲。</p>
+              <p class="xs muted">30 天活跃天数占比（60%）+ 30 天香农时间分布均匀熵（40%），区分常驻热点与脉冲节奏。</p>
             </div>
           </div>
-          <p class="xs muted">前四项计数型维度采用统计学泊松方差稳定变换（Box-Cox λ=0.5，即 √x）后归一化至 0–100，并以客观熵权法实时交叉校验稳健性。注：本指标衡量社区“讨论度/注意力”，同时包含正面安利、日常整活与负面节奏，不等同于好感度。</p>
+        </section>
+
+        <section class="card card-pad stack-md">
+          <h2>二、吧友综合活跃度指数（VR-UAI，0–100）与主播偏好算法</h2>
+          <p class="sm muted">单纯按发言条数排行容易被“在单个水楼里狂刷几百条楼中楼”的账号霸榜。VR-UAI 同样采用五维正交结构（前四项经 √x 变换归一化）：</p>
+          <div class="ext-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
+            <div class="sub-box stack-sm">
+              <div class="xs" style="font-weight:600;color:var(--c1);">1. 发帖贡献（30%）</div>
+              <p class="xs muted">30 天内发起的新主题帖数量，体现主动制造话题与内容产出的贡献度。</p>
+            </div>
+            <div class="sub-box stack-sm">
+              <div class="xs" style="font-weight:600;color:var(--c2);">2. 去水回帖（25%）</div>
+              <p class="xs muted">楼层（1.0）+ 楼中楼（0.7）回复量，单帖内同一用户上限封顶 10 条，防止单帖刷楼。</p>
+            </div>
+            <div class="sub-box stack-sm">
+              <div class="xs" style="font-weight:600;color:var(--c3);">3. 跨帖广度（20%）</div>
+              <p class="xs muted">30 天内参与过的不同主题帖数量，区分全吧活跃的核心老哥与单帖水怪。</p>
+            </div>
+            <div class="sub-box stack-sm">
+              <div class="xs" style="font-weight:600;color:var(--c4);">4. 社区反响（15%）</div>
+              <p class="xs muted">所发主题帖引发的回复、获赞、浏览（单帖对数压缩）与回复获赞共鸣总分。</p>
+            </div>
+            <div class="sub-box stack-sm">
+              <div class="xs" style="font-weight:600;color:var(--c5);">5. 活跃持续性（10%）</div>
+              <p class="xs muted">30 天活跃天数占比（60%）+ 时间均匀熵（40%），识别全月常驻核心成员。</p>
+            </div>
+          </div>
+          <p class="xs muted"><strong>主播偏好与热衷用户亲和分（Affinity Score）</strong>：每位用户对某位主播的亲和分 = <code>3.0 × 聚焦专帖权重 + 1.0 × 显式提及回复（楼中楼 0.7，投票帖 0.35）+ 0.5 × 单/双主角专帖内参与回复</code>；某主播占该用户总亲和分的比例即<strong>专注度 %</strong>（≥60% 记为“铁血单推型”，35%–60% 为“核心主推型”，&lt;35% 为“多推泛看型”）。注：亲和分反映发言投入度与关注强度，包含正面安利、整活讨论与节奏发言。</p>
         </section>
       </main>
     </div>
@@ -443,18 +571,31 @@
   <script>
     const CHART_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
     const DIM_NAMES = ['主题声量', '自然提及', '人群广度 UV', '互动共鸣', '时间持续'];
+    const UDIM_NAMES = ['发帖贡献', '去水回帖', '跨帖广度', '社区反响', '活跃持续'];
+
     let PRESETS = {
       default: [25, 20, 25, 20, 10],
       entropy: [21, 28, 18, 25, 8],
       audience: [20, 15, 40, 15, 10],
       mention: [15, 45, 20, 15, 5],
     };
+    let UPRESETS = {
+      default: [30, 25, 20, 15, 10],
+      entropy: [37, 23, 12, 23, 5],
+      poster: [50, 10, 10, 20, 10],
+      replier: [10, 40, 30, 10, 10],
+    };
 
     let DATA = null;
     let weights = [25, 20, 25, 20, 10];
+    let uWeights = [30, 25, 20, 15, 10];
     let activeFilter = 'all';
     let searchQuery = '';
     let selectedId = '';
+    let uFilter = 'all';
+    let uStreamerFilter = '';
+    let uSearchQuery = '';
+    let selectedUid = 0;
     let trendSelected = [];
 
     // Theme init
@@ -472,15 +613,56 @@
       return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     }
 
+    function switchTab(target) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === target);
+      });
+      ['leaderboard', 'users', 'trends', 'structure', 'method'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== target);
+      });
+      if (target === 'users') renderUsersLeaderboard();
+      if (target === 'trends') renderTrendsTab();
+      if (target === 'structure') renderStructureTab();
+    }
+
+    function jumpToUser(uid) {
+      if (!DATA || !DATA.active_users) return;
+      const found = DATA.active_users.find(u => u.uid === uid);
+      if (!found) return;
+      uFilter = 'all';
+      uStreamerFilter = '';
+      uSearchQuery = '';
+      document.getElementById('user-streamer-filter').value = '';
+      document.getElementById('user-search-input').value = '';
+      document.querySelectorAll('.ufilter-btn').forEach(b => b.classList.toggle('active', b.dataset.ufilter === 'all'));
+      selectedUid = uid;
+      switchTab('users');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function jumpToStreamer(sid) {
+      if (!DATA || !DATA.rankings) return;
+      const found = DATA.rankings.find(r => r.id === sid);
+      if (!found) return;
+      activeFilter = 'all';
+      searchQuery = '';
+      document.getElementById('search-input').value = '';
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
+      selectedId = sid;
+      switchTab('leaderboard');
+      renderLeaderboard();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     function hydrateHeaderAndKpis() {
       const w = DATA.window;
       const c = DATA.corpus;
       const top1 = DATA.rankings[0];
+      const topU = (DATA.active_users && DATA.active_users[0]) ? DATA.active_users[0] : null;
       const totalScanned = (c.total_floors_scanned || 0) + (c.total_lzl_scanned || 0) + (c.older_recent_replies || 0);
       const viewsWan = ((c.total_views_raw_sum || 0) / 10000).toFixed(1);
-      const top1Share = c.unique_active_uids ? (100 * top1.uv / c.unique_active_uids).toFixed(1) : '0.0';
+      const top1Share = c.unique_active_uids && top1 ? (100 * top1.uv / c.unique_active_uids).toFixed(1) : '0.0';
 
-      // Sync entropy preset from live data
       if (DATA.entropy_weights) {
         const ew = DATA.entropy_weights;
         PRESETS.entropy = [
@@ -489,6 +671,16 @@
           Math.round((ew.dim_uv || 0.2) * 100),
           Math.round((ew.dim_eng || 0.25) * 100),
           Math.round((ew.dim_persist || 0.1) * 100),
+        ];
+      }
+      if (DATA.user_entropy_weights) {
+        const uew = DATA.user_entropy_weights;
+        UPRESETS.entropy = [
+          Math.round((uew.udim_threads || 0.35) * 100),
+          Math.round((uew.udim_replies || 0.23) * 100),
+          Math.round((uew.udim_breadth || 0.13) * 100),
+          Math.round((uew.udim_impact || 0.23) * 100),
+          Math.round((uew.udim_persist || 0.06) * 100),
         ];
       }
 
@@ -502,10 +694,17 @@
       document.getElementById('kpi-uv-sub').textContent = `总浏览 ${viewsWan} 万次`;
       if (top1) {
         document.getElementById('kpi-top1').textContent = `${top1.id} ${top1.dhi.toFixed(0)}`;
-        document.getElementById('kpi-top1-sub').textContent = `${top1Share}% 活跃吧友参与`;
+        document.getElementById('kpi-top1-sub').textContent = `${top1Share}% 活跃吧友参与 · ρ=${(DATA.validation.spearman_dhi_vs_entropy_top40 || 0).toFixed(3)}`;
       }
-      document.getElementById('kpi-rho').textContent = `ρ = ${(DATA.validation.spearman_dhi_vs_entropy_top40 || 0).toFixed(4)}`;
-      document.getElementById('kpi-rho-sub').textContent = `${c.mega_poll_threads_count || 0} 个投票水帖已降权`;
+      if (topU) {
+        document.getElementById('kpi-topu').textContent = `${topU.name.slice(0, 8)} ${topU.uai.toFixed(1)}`;
+        document.getElementById('kpi-topu-sub').textContent = `${topU.th}帖 / ${topU.fl + topU.lz}回 · 偏${topU.topS}(${topU.topP}%)`;
+      }
+
+      // Populate streamer filter dropdown in Users tab
+      const sel = document.getElementById('user-streamer-filter');
+      sel.innerHTML = '<option value="">按偏好主播筛选：全部</option>' +
+        DATA.rankings.slice(0, 40).map(r => `<option value="${esc(r.id)}">${esc(r.id)} (${esc(r.gen)})</option>`).join('');
 
       const labels = w.date_labels || [];
       if (labels.length >= 2) {
@@ -514,14 +713,46 @@
       const g27 = DATA.generation_summary['27期 (2026冬)'];
       const g28 = DATA.generation_summary['28期 (2026夏)'];
       if (g27 && g28) {
-        const sumShare = (g27.op_share + g28.op_share).toFixed(1);
         document.getElementById('gen-subtitle').textContent =
-          `27 期（${g27.op_share}%）与 28 期（${g28.op_share}%）共 8 名 2026 新人合计占据全吧 ${sumShare}% 主题帖`;
+          `27 期（${g27.op_share}%）与 28 期（${g28.op_share}%）共 8 名 2026 新人合计占据全吧 ${(g27.op_share + g28.op_share).toFixed(1)}% 主题帖`;
       }
       document.getElementById('footer-note').textContent =
         `数据快照：百度贴吧 vr信吧（${w.start} ~ ${w.end}） · 更新于 ${w.updated_at || w.end} · 仅覆盖抓取时公开可见帖文 · 零外部 CDN 静态单页`;
     }
 
+    function tierColor(score) {
+      if (score >= 85) return 'var(--c1)';
+      if (score >= 55) return 'var(--c2)';
+      if (score >= 35) return 'var(--c3)';
+      if (score >= 20) return 'var(--c4)';
+      return 'var(--muted)';
+    }
+
+    function renderSparklineSVG(daily, strokeVar) {
+      const col = strokeVar || 'var(--c1)';
+      const W = 320, H = 90, padL = 8, padR = 8, padT = 10, padB = 20;
+      const maxV = Math.max(...daily, 1);
+      const pts = daily.map((v, i) => [
+        padL + (i / 29) * (W - padL - padR),
+        H - padB - (v / maxV) * (H - padT - padB)
+      ]);
+      const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+      const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${H - padB} L${pts[0][0].toFixed(1)},${H - padB} Z`;
+      const labels = DATA.window.date_labels;
+      const ticks = [0, 7, 14, 21, 29];
+      return `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+          <path d="${areaD}" fill="${col}" opacity="0.16" />
+          <path d="${lineD}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" />
+          ${ticks.map(idx => {
+            const x = padL + (idx / 29) * (W - padL - padR);
+            return `<text x="${x.toFixed(1)}" y="${H - 4}" text-anchor="${idx === 0 ? 'start' : idx === 29 ? 'end' : 'middle'}">${labels[idx]}</text>`;
+          }).join('')}
+        </svg>
+      `;
+    }
+
+    // ==================== STREAMER LEADERBOARD ====================
     function computeDynamicRows() {
       const wSum = weights.reduce((a, b) => a + b, 0) || 1;
       const wn = weights.map(w => w / wSum);
@@ -552,14 +783,6 @@
         if (!r.id.toLowerCase().includes(q) && !r.en.toLowerCase().includes(q) && !r.gen.toLowerCase().includes(q)) return false;
       }
       return true;
-    }
-
-    function tierColor(score) {
-      if (score >= 85) return 'var(--c1)';
-      if (score >= 55) return 'var(--c2)';
-      if (score >= 35) return 'var(--c3)';
-      if (score >= 20) return 'var(--c4)';
-      return 'var(--muted)';
     }
 
     function renderLeaderboard() {
@@ -612,29 +835,6 @@
       if (current) renderDetail(current);
     }
 
-    function renderSparklineSVG(daily) {
-      const W = 320, H = 94, padL = 8, padR = 8, padT = 10, padB = 20;
-      const maxV = Math.max(...daily, 1);
-      const pts = daily.map((v, i) => [
-        padL + (i / 29) * (W - padL - padR),
-        H - padB - (v / maxV) * (H - padT - padB)
-      ]);
-      const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-      const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${H - padB} L${pts[0][0].toFixed(1)},${H - padB} Z`;
-      const labels = DATA.window.date_labels;
-      const ticks = [0, 7, 14, 21, 29];
-      return `
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
-          <path d="${areaD}" fill="var(--c1)" opacity="0.16" />
-          <path d="${lineD}" fill="none" stroke="var(--c1)" stroke-width="2" stroke-linejoin="round" />
-          ${ticks.map(idx => {
-            const x = padL + (idx / 29) * (W - padL - padR);
-            return `<text x="${x.toFixed(1)}" y="${H - 4}" text-anchor="${idx === 0 ? 'start' : idx === 29 ? 'end' : 'middle'}">${labels[idx]}</text>`;
-          }).join('')}
-        </svg>
-      `;
-    }
-
     function renderDetail(r) {
       const el = document.getElementById('detail-content');
       const dimBars = r.s.map((val, i) => `
@@ -647,6 +847,39 @@
         </div>
       `).join('');
 
+      const top100UidSet = new Set((DATA.active_users || []).map(u => u.uid));
+      const fans = r.fans || [];
+      const maxFanSc = fans.length ? Math.max(...fans.map(f => f.sc), 1) : 1;
+      const fansHtml = fans.length
+        ? fans.map((f, idx) => {
+            const inTop100 = top100UidSet.has(f.uid);
+            const focusCol = f.focus >= 60 ? 'var(--c1)' : f.focus >= 35 ? 'var(--c3)' : 'var(--muted)';
+            const uaiTag = f.u_rk > 0
+              ? `<span class="muted mono" style="font-size:11px;">全吧#${f.u_rk}</span>`
+              : '';
+            return `
+              <div class="fan-row ${inTop100 ? 'clickable' : ''}" data-fuid="${inTop100 ? f.uid : ''}" title="${inTop100 ? '点击跳转到活跃吧友榜查看该用户完整画像' : '该用户位于全吧活跃前100以外'}">
+                <div class="between xs">
+                  <div class="row" style="gap:5px;">
+                    <span class="mono muted" style="font-weight:700;width:16px;">${idx + 1}.</span>
+                    <strong>${esc(f.name)}</strong>
+                    ${f.lvl ? `<span class="muted mono" style="font-size:11px;">Lv.${f.lvl}</span>` : ''}
+                    ${uaiTag}
+                  </div>
+                  <div class="row" style="gap:6px;">
+                    <span class="mono" style="font-weight:700;color:var(--c1);">${f.sc.toFixed(1)}分</span>
+                    <span class="mono" style="font-size:11px;color:${focusCol};font-weight:600;">专注${f.focus}%</span>
+                  </div>
+                </div>
+                <div class="bar-track-sm" style="margin:5px 0 4px;">
+                  <div class="bar-fill" style="width:${(100 * f.sc / maxFanSc).toFixed(1)}%;background:${idx === 0 ? 'var(--c1)' : 'var(--c2)'}"></div>
+                </div>
+                <div class="xs muted mono">专帖 ${f.op} · 显提及 ${f.exp} · 隐参与 ${f.imp} · 活跃 ${f.days}天${inTop100 ? ' · 点击看画像 →' : ''}</div>
+              </div>
+            `;
+          }).join('')
+        : `<div class="xs muted">近30天讨论样本较少，暂无显著高频热衷用户</div>`;
+
       const hotHtml = r.hot.length
         ? r.hot.map(h => `
             <div class="sub-box">
@@ -657,7 +890,7 @@
         : `<div class="xs muted">近30天以跨帖提及为主，无高回复单主角专帖</div>`;
 
       const coHtml = r.co.length
-        ? r.co.map(([name, cnt]) => `<span class="badge">${esc(name)} <span class="mono" style="margin-left:4px;opacity:0.75;">${cnt}</span></span>`).join('')
+        ? r.co.map(([name, cnt]) => `<span class="badge badge-link co-jump" data-sid="${esc(name)}">${esc(name)} <span class="mono" style="margin-left:4px;opacity:0.75;">${cnt}</span></span>`).join('')
         : `<span class="xs muted">无显著共现</span>`;
 
       el.innerHTML = `
@@ -697,10 +930,18 @@
 
         <div class="stack-sm">
           <div class="between xs">
+            <span style="font-weight:600;">最热衷发言吧友 TOP ${fans.length}</span>
+            <span class="muted">按亲和热衷分排序</span>
+          </div>
+          <div class="stack-sm">${fansHtml}</div>
+        </div>
+
+        <div class="stack-sm">
+          <div class="between xs">
             <span style="font-weight:600;">30 天每日讨论走势</span>
             <span class="muted mono">近7日势头 ${r.tr7.toFixed(2)}×</span>
           </div>
-          ${renderSparklineSVG(r.daily)}
+          ${renderSparklineSVG(r.daily, 'var(--c1)')}
         </div>
 
         <div class="stack-sm">
@@ -713,8 +954,201 @@
           <div class="stack-sm">${hotHtml}</div>
         </div>
       `;
+
+      el.querySelectorAll('.fan-row.clickable').forEach(row => {
+        row.addEventListener('click', () => {
+          const uid = Number(row.dataset.fuid);
+          if (uid) jumpToUser(uid);
+        });
+      });
+      el.querySelectorAll('.co-jump').forEach(chip => {
+        chip.addEventListener('click', () => jumpToStreamer(chip.dataset.sid));
+      });
     }
 
+    // ==================== ACTIVE USERS LEADERBOARD (VR-UAI) ====================
+    function computeDynamicUsers() {
+      const wSum = uWeights.reduce((a, b) => a + b, 0) || 1;
+      const wn = uWeights.map(w => w / wSum);
+      const rows = (DATA.active_users || []).map(u => {
+        const dyn = u.s.reduce((acc, v, i) => acc + v * wn[i], 0);
+        return { ...u, dyn: Math.round(dyn * 100) / 100 };
+      });
+      rows.sort((a, b) => b.dyn - a.dyn);
+      rows.forEach((u, idx) => { u.dynRk = idx + 1; });
+      return rows;
+    }
+
+    function matchesUserFilter(u) {
+      if (uFilter === 'single' && u.pType !== '铁血单推型') return false;
+      if (uFilter === 'core' && u.pType !== '核心主推型') return false;
+      if (uFilter === 'multi' && u.pType !== '多推泛看型') return false;
+      if (uFilter === 'poster' && u.role !== '高频发帖主力') return false;
+      if (uFilter === 'impact' && u.role !== '爆帖/深度产出型') return false;
+      if (uStreamerFilter) {
+        const hasPref = (u.prefs || []).some(p => p.id === uStreamerFilter && p.pct >= 8);
+        if (!hasPref && u.topS !== uStreamerFilter) return false;
+      }
+      if (uSearchQuery) {
+        const q = uSearchQuery.toLowerCase();
+        const prefHit = (u.prefs || []).some(p => p.id.toLowerCase().includes(q));
+        if (!u.name.toLowerCase().includes(q) && !u.topS.toLowerCase().includes(q) && !prefHit) return false;
+      }
+      return true;
+    }
+
+    function renderUsersLeaderboard() {
+      if (!DATA || !DATA.active_users) return;
+      const rows = computeDynamicUsers();
+      const filtered = rows.filter(matchesUserFilter);
+      const tbody = document.getElementById('user-tbody');
+
+      tbody.innerHTML = filtered.map(u => {
+        const delta = u.rn - u.dynRk;
+        const deltaHtml = delta > 0
+          ? `<span style="color:var(--success)">+${delta}</span>`
+          : delta < 0
+            ? `<span style="color:var(--error)">${delta}</span>`
+            : `<span class="muted">0</span>`;
+        const focusCol = u.topP >= 60 ? 'var(--c1)' : u.topP >= 35 ? 'var(--c3)' : 'var(--muted)';
+        return `
+          <tr data-uid="${u.uid}" class="${u.uid === selectedUid ? 'selected' : ''}">
+            <td class="mono"><strong>${u.dynRk}</strong> <span class="xs">${deltaHtml}</span></td>
+            <td>
+              <strong>${esc(u.name)}</strong>
+              ${u.lvl ? `<span class="muted mono" style="margin-left:4px;font-size:11px;">Lv.${u.lvl}</span>` : ''}
+            </td>
+            <td>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, u.dyn)}%;background:${tierColor(u.dyn)}"></div></div>
+                <span class="mono" style="font-weight:700;width:40px;text-align:right;">${u.dyn.toFixed(1)}</span>
+              </div>
+            </td>
+            <td class="num mono">${u.th}</td>
+            <td class="num mono">${(u.fl + u.lz).toLocaleString()}</td>
+            <td class="num mono">${u.tids}</td>
+            <td class="num mono">${u.days}</td>
+            <td>
+              <span style="font-weight:600;">${esc(u.topS)}</span>
+              <span class="mono xs" style="margin-left:4px;color:${focusCol};">${u.topP}%</span>
+            </td>
+            <td class="muted">${esc(u.pType)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('tr').forEach(tr => {
+        tr.addEventListener('click', () => {
+          selectedUid = Number(tr.dataset.uid);
+          renderUsersLeaderboard();
+          renderUserDetail(rows.find(x => x.uid === selectedUid) || rows[0]);
+        });
+      });
+
+      const current = rows.find(x => x.uid === selectedUid) || filtered[0] || rows[0];
+      if (current) renderUserDetail(current);
+    }
+
+    function renderUserDetail(u) {
+      const el = document.getElementById('user-detail-content');
+      const dimBars = u.s.map((val, i) => `
+        <div class="stack-sm" style="gap:4px;">
+          <div class="between xs">
+            <span class="muted">${UDIM_NAMES[i]}</span>
+            <span class="mono" style="font-weight:600">${val.toFixed(1)}</span>
+          </div>
+          <div class="bar-track-sm"><div class="bar-fill" style="width:${val}%;background:${CHART_COLORS[i]}"></div></div>
+        </div>
+      `).join('');
+
+      const prefs = u.prefs || [];
+      const prefsHtml = prefs.length
+        ? prefs.map((p, i) => `
+            <div class="fan-row clickable pref-jump" data-sid="${esc(p.id)}" title="点击跳转到主播榜查看 ${esc(p.id)}">
+              <div class="between xs">
+                <strong>${esc(p.id)}</strong>
+                <span class="mono" style="font-weight:700;color:${CHART_COLORS[i % CHART_COLORS.length]};">${p.pct}% <span class="muted" style="font-weight:400;">(${p.sc}分)</span></span>
+              </div>
+              <div class="bar-track-sm" style="margin:5px 0 4px;">
+                <div class="bar-fill" style="width:${Math.min(100, p.pct)}%;background:${CHART_COLORS[i % CHART_COLORS.length]}"></div>
+              </div>
+              <div class="xs muted mono">专帖 ${p.op} · 显提及 ${p.exp} · 隐参与 ${p.imp} · 活跃 ${p.days}天 →</div>
+            </div>
+          `).join('')
+        : `<div class="xs muted">发言未明显聚焦单一主播（以综合吃瓜/公共议题为主）</div>`;
+
+      const hotHtml = (u.hot && u.hot.length)
+        ? u.hot.map(h => `
+            <div class="sub-box">
+              <div class="xs" style="font-weight:500;">${esc(h.t)}</div>
+              <div class="xs muted mono" style="margin-top:2px;">${h.d} · ${h.r} 回复 · ${h.v.toLocaleString()} 浏览</div>
+            </div>
+          `).join('')
+        : `<div class="xs muted">近30天以回帖/楼中楼互动为主，无发起主帖</div>`;
+
+      el.innerHTML = `
+        <div class="between" style="align-items:flex-start;padding-bottom:12px;border-bottom:1px solid var(--border-soft);">
+          <div style="min-width:0;">
+            <div class="row" style="gap:6px;">
+              <strong style="font-size:17px;">${esc(u.name)}</strong>
+              ${u.lvl ? `<span class="badge mono">Lv.${u.lvl}</span>` : ''}
+            </div>
+            <div class="xs muted" style="margin-top:3px;">${esc(u.role)} · ${esc(u.pType)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(u.dyn)}">${u.dyn.toFixed(2)}</div>
+            <div class="xs muted">UAI #${u.dynRk}（发言量 #${u.rn}）</div>
+          </div>
+        </div>
+
+        <div class="mini-grid" style="text-align:center;">
+          <div class="sub-box">
+            <div class="xs muted">发帖 / 回帖</div>
+            <div class="mono" style="font-weight:700;margin-top:2px;">${u.th} / ${u.fl + u.lz}</div>
+          </div>
+          <div class="sub-box">
+            <div class="xs muted">跨帖广度</div>
+            <div class="mono" style="font-weight:700;margin-top:2px;">${u.tids} 帖</div>
+          </div>
+          <div class="sub-box">
+            <div class="xs muted">获赞 / 活跃天</div>
+            <div class="mono" style="font-weight:700;margin-top:2px;">${u.agR.toLocaleString()} / ${u.days}天</div>
+          </div>
+        </div>
+
+        <div class="stack-sm">
+          <div class="between xs">
+            <span style="font-weight:600;">主播讨论偏好分布（Top ${prefs.length}）</span>
+            <span class="muted">点击主播跳转</span>
+          </div>
+          <div class="stack-sm">${prefsHtml}</div>
+        </div>
+
+        <div class="stack-sm">
+          <div class="xs" style="font-weight:600;">五维活跃度分项（0–100）</div>
+          ${dimBars}
+        </div>
+
+        <div class="stack-sm">
+          <div class="between xs">
+            <span style="font-weight:600;">30 天每日活跃轨迹</span>
+            <span class="muted mono">近7日势头 ${u.tr7.toFixed(2)}×</span>
+          </div>
+          ${renderSparklineSVG(u.daily, 'var(--c3)')}
+        </div>
+
+        <div class="stack-sm">
+          <div class="xs" style="font-weight:600;">近30天代表性发帖（按回复数）</div>
+          <div class="stack-sm">${hotHtml}</div>
+        </div>
+      `;
+
+      el.querySelectorAll('.pref-jump').forEach(box => {
+        box.addEventListener('click', () => jumpToStreamer(box.dataset.sid));
+      });
+    }
+
+    // ==================== TRENDS & STRUCTURE ====================
     function renderTrendsTab() {
       if (!DATA) return;
       const chipsEl = document.getElementById('trend-chips');
@@ -838,21 +1272,11 @@
       `).join('');
     }
 
-    // Tabs
+    // Event bindings
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const target = btn.dataset.tab;
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        ['leaderboard', 'trends', 'structure', 'method'].forEach(t => {
-          document.getElementById('tab-' + t).classList.toggle('hidden', t !== target);
-        });
-        if (target === 'trends') renderTrendsTab();
-        if (target === 'structure') renderStructureTab();
-      });
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // Sliders
     function syncSliders() {
       const sum = weights.reduce((a, b) => a + b, 0) || 1;
       document.querySelectorAll('.w-slider').forEach(sl => {
@@ -881,7 +1305,34 @@
       document.getElementById('sliders-panel').classList.toggle('hidden');
     });
 
-    // Filter & search
+    function syncUserSliders() {
+      const sum = uWeights.reduce((a, b) => a + b, 0) || 1;
+      document.querySelectorAll('.uw-slider').forEach(sl => {
+        const i = Number(sl.dataset.uwidx);
+        sl.value = uWeights[i];
+        document.getElementById('uw-val-' + i).textContent = Math.round(100 * uWeights[i] / sum) + '%';
+      });
+    }
+    document.querySelectorAll('.uw-slider').forEach(sl => {
+      sl.addEventListener('input', () => {
+        uWeights[Number(sl.dataset.uwidx)] = Number(sl.value);
+        syncUserSliders();
+        renderUsersLeaderboard();
+      });
+    });
+    document.querySelectorAll('.upreset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        uWeights = [...UPRESETS[btn.dataset.upreset]];
+        document.querySelectorAll('.upreset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        syncUserSliders();
+        renderUsersLeaderboard();
+      });
+    });
+    document.getElementById('toggle-usliders').addEventListener('click', () => {
+      document.getElementById('usliders-panel').classList.toggle('hidden');
+    });
+
     document.querySelectorAll('.filter-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         activeFilter = btn.dataset.filter;
@@ -895,7 +1346,23 @@
       renderLeaderboard();
     });
 
-    // Trend presets
+    document.querySelectorAll('.ufilter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        uFilter = btn.dataset.ufilter;
+        document.querySelectorAll('.ufilter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderUsersLeaderboard();
+      });
+    });
+    document.getElementById('user-streamer-filter').addEventListener('change', e => {
+      uStreamerFilter = e.target.value;
+      renderUsersLeaderboard();
+    });
+    document.getElementById('user-search-input').addEventListener('input', e => {
+      uSearchQuery = e.target.value.trim();
+      renderUsersLeaderboard();
+    });
+
     document.getElementById('trend-preset-top5').addEventListener('click', () => {
       if (!DATA) return;
       trendSelected = DATA.rankings.slice(0, 5).map(r => r.id);
@@ -919,7 +1386,6 @@
       renderTrendsTab();
     });
 
-    // Dynamic load data.json
     async function boot() {
       const banner = document.getElementById('status-banner');
       try {
@@ -927,15 +1393,17 @@
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         DATA = await resp.json();
         selectedId = DATA.rankings[0] ? DATA.rankings[0].id : '';
+        selectedUid = (DATA.active_users && DATA.active_users[0]) ? DATA.active_users[0].uid : 0;
         trendSelected = DATA.rankings.slice(0, 5).map(r => r.id);
         hydrateHeaderAndKpis();
         syncSliders();
+        syncUserSliders();
         renderLeaderboard();
         banner.classList.add('hidden');
         document.getElementById('app-root').classList.remove('hidden');
       } catch (err) {
         banner.style.color = 'var(--error)';
-        banner.textContent = '数据文件 data.json 加载失败：' + err.message + '（如在本地双击打开，请通过本地静态服务器或线上网址访问）';
+        banner.textContent = '数据文件 data.json 加载失败：' + err.message + '（如在本地双击打开，请通过线上网址或本地静态服务器访问）';
       }
     }
     boot();

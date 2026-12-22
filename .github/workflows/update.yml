@@ -64,11 +64,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json vr_dhi_rankings.csv
+          git add data.json vr_dhi_rankings.csv vr_uai_users.csv
           if git diff --cached --quiet; then
             echo "No data changes to commit."
           else
             TS=$(TZ=Asia/Shanghai date "+%Y-%m-%d %H:%M UTC+8")
-            git commit -m "chore(data): auto-update VR-DHI (${TS})"
+            git commit -m "chore(data): auto-update VR-DHI & VR-UAI (${TS})"
             git push
           fi
