@@ -1142,7 +1142,7 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             "ldim_eng": ldim_eng,
             "daily_series": [round(st["daily_bins"][b], 2) for b in range(30)],
             "top_threads": [{"replies": x[0], "views": x[1], "tid": x[2], "title": x[3], "day": x[4]} for x in top_t],
-            "co_mentions": st["co_mentions"].most_common(6),
+            "co_mentions": st["co_mentions"].most_common(14),
             "top_fans": streamer_top_fans.get(sid, []),
         })
 
@@ -1260,10 +1260,38 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
     tot_rm = sum(x["reply_mentions"] for x in gen_agg.values()) or 1
 
     pair_cnt = Counter()
-    for r in discussed[:30]:
+    top36_ids = {r["id"] for r in discussed[:36]}
+    net_pair_cnt = Counter()
+    for r in discussed[:36]:
         for other, cnt in r["co_mentions"]:
             a, b = sorted([r["id"], other])
-            pair_cnt[(a, b)] = max(pair_cnt[(a, b)], cnt)
+            if r in discussed[:30]:
+                pair_cnt[(a, b)] = max(pair_cnt[(a, b)], cnt)
+            if other in top36_ids and cnt >= 6:
+                net_pair_cnt[(a, b)] = max(net_pair_cnt[(a, b)], cnt)
+    co_network_edges = [[a, b, c] for (a, b), c in net_pair_cnt.most_common(115)]
+
+    # Per-streamer fan camp counts (from all 4,700+ active users)
+    camp_agg = defaultdict(lambda: {"single": 0, "core": 0, "multi": 0})
+    for r in user_rows:
+        ts = r["top_sid"]
+        pt = r["pref_type"]
+        if not ts or ts == "综合/无明显单推" or pt == "综合吃瓜/无特定偏好":
+            continue
+        if pt == "铁血单推型":
+            camp_agg[ts]["single"] += 1
+        elif pt == "核心主推型":
+            camp_agg[ts]["core"] += 1
+        else:
+            camp_agg[ts]["multi"] += 1
+    fan_camps_out = sorted(
+        [
+            {"id": sid, "single": v["single"], "core": v["core"], "multi": v["multi"], "tot": v["single"] + v["core"] + v["multi"]}
+            for sid, v in camp_agg.items()
+        ],
+        key=lambda x: (x["tot"], x["single"]),
+        reverse=True,
+    )[:24]
 
     # Build Top Hot Threads of the rolling 30 days (union of top viral, replies, views, agrees)
     all_thread_cards = []
@@ -1441,6 +1469,8 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             for g, d in sorted(gen_agg.items(), key=lambda x: x[1]["op_threads"], reverse=True)
         },
         "co_mention_pairs": [{"a": a, "b": b, "count": c} for (a, b), c in pair_cnt.most_common(15)],
+        "co_network_edges": co_network_edges,
+        "fan_camps": fan_camps_out,
         "external_figures": {
             eid: {"threads": est["threads"], "replies": est["replies"], "unique_uids": len(est["uids"])}
             for eid, est in ext_stats.items()

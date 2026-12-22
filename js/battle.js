@@ -1,15 +1,56 @@
-// Dual-Mode 1v1 Battle PK & Gauntlet Arena (Streamers VR-DHI & Users VR-UAI)
+// High-Energy Dual-Mode Battle Arena (6-Dim Dual-Overlay Hexagon Radar + Tug-of-War Bar + Crits + Screen Shake + Confetti + Synth SFX)
 window.VRBattle = (function () {
   let animTimers = [];
+  let rafIds = [];
   let isAnimating = false;
   let gauntletActive = false;
   let gauntletStreak = 0;
   let gauntletHistory = [];
   let lastResult = null;
+  let sfxEnabled = true;
+  let audioCtx = null;
+
+  // Lightweight zero-asset Web Audio API synthesized combat sound effects
+  function playSfx(kind) {
+    if (!sfxEnabled) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const playTone = (freq, endFreq, dur, type, gainVal, delay = 0) => {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + delay);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + delay + dur);
+        g.gain.setValueAtTime(gainVal, now + delay);
+        g.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(now + delay);
+        osc.stop(now + delay + dur + 0.02);
+      };
+      if (kind === 'hit') {
+        playTone(220, 75, 0.14, 'triangle', 0.12);
+      } else if (kind === 'crit') {
+        playTone(520, 140, 0.22, 'sawtooth', 0.11);
+        playTone(880, 440, 0.16, 'square', 0.06, 0.04);
+      } else if (kind === 'win') {
+        playTone(523.25, 523.25, 0.14, 'triangle', 0.12, 0);
+        playTone(659.25, 659.25, 0.14, 'triangle', 0.12, 0.11);
+        playTone(783.99, 783.99, 0.18, 'triangle', 0.13, 0.22);
+        playTone(1046.5, 1046.5, 0.32, 'triangle', 0.14, 0.34);
+      }
+    } catch (_) {}
+  }
 
   function clearTimers() {
     animTimers.forEach(t => clearTimeout(t));
     animTimers = [];
+    rafIds.forEach(id => cancelAnimationFrame(id));
+    rafIds = [];
     isAnimating = false;
     const skipBtn = document.getElementById('battle-skip-btn');
     if (skipBtn) skipBtn.classList.add('hidden');
@@ -49,6 +90,155 @@ window.VRBattle = (function () {
     if (inB) inB.placeholder = '乙虫：' + ph;
   }
 
+  // Dual-Overlay 6-Dimension Hexagon Radar SVG (5 core scoring dims + 6th dim: 爆发势头)
+  function renderHexRadarSVG(mode, fA, fB) {
+    const A = window.VRApp;
+    const baseLabels = mode === 'streamers' ? A.DIM_NAMES : A.UDIM_NAMES;
+    const labels6 = [...baseLabels, '爆发势头'];
+    const surgeScore = item => Math.min(100, Math.round(Math.max(0, Number(item.tr7 || 1)) * 45));
+    const valsA = [...fA.s, surgeScore(fA)];
+    const valsB = [...fB.s, surgeScore(fB)];
+
+    const W = 290, H = 236, cx = 145, cy = 118, R = 74, n = 6;
+    const pt = (i, ratio) => {
+      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return [cx + Math.cos(ang) * R * ratio, cy + Math.sin(ang) * R * ratio];
+    };
+    const rings = [1.0, 0.75, 0.5, 0.25].map((lv, idx) => {
+      const pts = Array.from({ length: n }, (_, i) => pt(i, lv).map(v => v.toFixed(1)).join(',')).join(' ');
+      return `<polygon points="${pts}" fill="${idx === 0 ? 'var(--card)' : 'none'}" stroke="var(--border)" stroke-width="${idx === 0 ? 1.1 : 0.85}"${idx === 0 ? '' : ' stroke-dasharray="2.5,2.5"'} />`;
+    }).join('');
+    const spokes = Array.from({ length: n }, (_, i) => {
+      const [x, y] = pt(i, 1.0);
+      return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="0.85" opacity="0.8" />`;
+    }).join('');
+
+    const polyA = valsA.map((v, i) => pt(i, Math.max(4, Math.min(100, v)) / 100).map(z => z.toFixed(1)).join(',')).join(' ');
+    const polyB = valsB.map((v, i) => pt(i, Math.max(4, Math.min(100, v)) / 100).map(z => z.toFixed(1)).join(',')).join(' ');
+
+    const dotsA = valsA.map((v, i) => {
+      const [x, y] = pt(i, Math.max(4, Math.min(100, v)) / 100);
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="var(--c1)" stroke="var(--card)" stroke-width="1.2" />`;
+    }).join('');
+    const dotsB = valsB.map((v, i) => {
+      const [x, y] = pt(i, Math.max(4, Math.min(100, v)) / 100);
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="var(--c6)" stroke="var(--card)" stroke-width="1.2" />`;
+    }).join('');
+
+    const lPos = [
+      { x: cx, y: 18, a: 'middle' },
+      { x: 226, y: 74, a: 'start' },
+      { x: 226, y: 164, a: 'start' },
+      { x: cx, y: 218, a: 'middle' },
+      { x: 64, y: 164, a: 'end' },
+      { x: 64, y: 74, a: 'end' },
+    ];
+    const lblSvg = labels6.map((nm, i) => {
+      const lp = lPos[i];
+      const shortNm = nm.replace(' UV', '');
+      return `
+        <g>
+          <text x="${lp.x}" y="${lp.y}" text-anchor="${lp.a}" style="font-size:10.5px;fill:var(--fg);font-weight:600;">${A.esc(shortNm)}</text>
+          <text x="${lp.x}" y="${lp.y + 12}" text-anchor="${lp.a}" style="font-size:9.5px;font-family:ui-monospace,monospace;">
+            <tspan fill="var(--c1)" font-weight="700">${Math.round(valsA[i])}</tspan><tspan fill="var(--muted)">/</tspan><tspan fill="var(--c6)" font-weight="700">${Math.round(valsB[i])}</tspan>
+          </text>
+        </g>
+      `;
+    }).join('');
+
+    return `
+      <div class="sub-box battle-radar-slot" style="padding:8px 4px 4px;text-align:center;">
+        <div class="xs muted" style="font-weight:600;margin-bottom:2px;">
+          六维战力叠合图（<span style="color:var(--c1);">■ 甲虫</span> vs <span style="color:var(--c6);">■ 乙虫</span>）
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:290px;height:auto;display:block;margin:0 auto;">
+          ${rings}${spokes}
+          <polygon points="${polyA}" fill="var(--c1)" fill-opacity="0.24" stroke="var(--c1)" stroke-width="2.2" stroke-linejoin="round" />
+          <polygon points="${polyB}" fill="var(--c6)" fill-opacity="0.22" stroke="var(--c6)" stroke-width="2.2" stroke-linejoin="round" />
+          ${dotsA}${dotsB}${lblSvg}
+        </svg>
+      </div>
+    `;
+  }
+
+  function animateNumber(el, from, to, dur = 320) {
+    if (!el) return;
+    const t0 = performance.now();
+    function step(now) {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      el.textContent = (from + (to - from) * ease).toFixed(2);
+      if (p < 1) rafIds.push(requestAnimationFrame(step));
+    }
+    rafIds.push(requestAnimationFrame(step));
+  }
+
+  function spawnFloatPts(side, text, colorVar) {
+    const card = document.getElementById('fighter-card-' + side);
+    if (!card) return;
+    const el = document.createElement('div');
+    el.className = 'float-pts mono';
+    el.style.color = colorVar;
+    el.textContent = text;
+    card.appendChild(el);
+    setTimeout(() => el.remove(), 880);
+  }
+
+  function launchConfetti(winnerSide) {
+    const canvas = document.getElementById('battle-confetti');
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    canvas.width = rect.width * 2;
+    canvas.height = rect.height * 2;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(2, 2);
+
+    const originX = winnerSide === 'A' ? rect.width * 0.2 : winnerSide === 'B' ? rect.width * 0.8 : rect.width * 0.5;
+    const originY = rect.height * 0.45;
+    const colors = ['#f59e0b', '#2563eb', '#e11d48', '#10b981', '#a855f7', '#38bdf8'];
+    const parts = Array.from({ length: 58 }, () => {
+      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+      const spd = 3.2 + Math.random() * 5.8;
+      return {
+        x: originX, y: originY,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 1.2,
+        w: 4 + Math.random() * 5,
+        h: 3 + Math.random() * 4,
+        rot: Math.random() * 6.28,
+        vr: (Math.random() - 0.5) * 0.25,
+        col: colors[Math.floor(Math.random() * colors.length)],
+        life: 1.0,
+      };
+    });
+
+    function tick() {
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      let alive = 0;
+      for (const p of parts) {
+        if (p.life <= 0) continue;
+        alive++;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.16;
+        p.vx *= 0.985;
+        p.rot += p.vr;
+        p.life -= 0.017;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.col;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      if (alive > 0) rafIds.push(requestAnimationFrame(tick));
+      else ctx.clearRect(0, 0, rect.width, rect.height);
+    }
+    rafIds.push(requestAnimationFrame(tick));
+  }
+
   function computeDuel(mode, fA, fB) {
     const A = window.VRApp;
     const isS = mode === 'streamers';
@@ -78,6 +268,8 @@ window.VRBattle = (function () {
       const sB = Number(fB.s[i] || 0);
       const wA = Math.round(sA * wn[i] * 100) / 100;
       const wB = Math.round(sB * wn[i] * 100) / 100;
+      const diff = Math.abs(sA - sB);
+      const crit = diff >= 35 ? 'CRUSH' : diff >= 18 ? 'CRIT' : '';
       return {
         idx: i + 1,
         label,
@@ -89,20 +281,22 @@ window.VRBattle = (function () {
         rawA: rawMetricText(fA, i),
         rawB: rawMetricText(fB, i),
         win: wA > wB ? 'A' : wB > wA ? 'B' : 'DRAW',
+        crit,
       };
     });
 
     const totA = Math.round(rounds.reduce((acc, r) => acc + r.wA, 0) * 100) / 100;
     const totB = Math.round(rounds.reduce((acc, r) => acc + r.wB, 0) * 100) / 100;
     const winner = totA > totB ? 'A' : totB > totA ? 'B' : 'DRAW';
+    const margin = Math.abs(totA - totB);
+    const verdictTag = margin >= 25 ? '🔥 降维碾压' : margin >= 10 ? '⚔️ 完胜压制' : margin >= 3 ? '⚡ 激战险胜' : '💥 毫厘绝杀';
 
-    // Preference clash commentary for user battles
     let clashNote = '';
     if (!isS) {
       const pA = new Set((fA.prefs || []).map(p => p.id));
       const shared = (fB.prefs || []).filter(p => pA.has(p.id)).map(p => p.id);
       if (fA.topS && fA.topS === fB.topS && fA.topP > 0 && fB.topP > 0) {
-        clashNote = `🤝 同担友军内战！双方头号主推均为【${fA.topS}】（专注度 ${fA.topP}% vs ${fB.topP}%）`;
+        clashNote = `🤝 同担友军内战！共同主推【${fA.topS}】（专注度 ${fA.topP}% vs ${fB.topP}%）`;
       } else if (shared.length > 0) {
         clashNote = `✨ 跨推交集：${fA.topS}(${fA.topP}%) vs ${fB.topS}(${fB.topP}%)，共同关注【${shared.slice(0, 2).join('、')}】`;
       } else if (fA.topP > 0 && fB.topP > 0) {
@@ -117,15 +311,15 @@ window.VRBattle = (function () {
         : `⚡ 跨期热点对决：${fA.gen}（${fA.pat}） vs ${fB.gen}（${fB.pat}）`;
     }
 
-    return { mode, fA, fB, rounds, totA, totB, winner, clashNote, gauntletStreak: gauntletActive ? gauntletStreak : 0 };
+    return { mode, fA, fB, rounds, totA, totB, winner, verdictTag, clashNote, gauntletStreak: gauntletActive ? gauntletStreak : 0 };
   }
 
   function renderFighterCard(mode, item, side, runningScore, isWinner) {
     const A = window.VRApp;
     const name = itemName(mode, item);
     const av = mode === 'users'
-      ? A.renderAvatarHtml(item.uid, name, 54)
-      : `<span class="avatar-mono" style="width:54px;height:54px;background:${A.hashColor(item.id)};font-size:18px;margin:0 auto;">${A.esc(name.slice(0, 2))}</span>`;
+      ? A.renderAvatarHtml(item.uid, name, 58)
+      : `<span class="avatar-mono" style="width:58px;height:58px;background:${A.hashColor(item.id)};font-size:19px;margin:0 auto;">${A.esc(name.slice(0, 2))}</span>`;
     let subBadge = '';
     if (mode === 'users') {
       const tier = A.getUserTier(item);
@@ -133,8 +327,10 @@ window.VRBattle = (function () {
     } else {
       subBadge = `<span class="badge">${A.esc(item.gen)} · ${A.esc(item.tier.split(' ')[0])}</span>`;
     }
-    const crown = isWinner ? `<div style="position:absolute;top:6px;right:8px;font-size:18px;">🏆</div>` : '';
-    const sideLabel = side === 'A' ? '<span class="badge" style="background:var(--primary-soft);color:var(--primary);">甲虫</span>' : '<span class="badge" style="background:rgba(225,29,72,0.12);color:var(--c6);">乙虫</span>';
+    const crown = isWinner ? `<div style="position:absolute;top:6px;right:8px;font-size:20px;">🏆</div>` : '';
+    const sideLabel = side === 'A'
+      ? '<span class="badge" style="background:var(--primary-soft);color:var(--primary);font-weight:700;">甲虫 · 蓝方</span>'
+      : '<span class="badge" style="background:rgba(225,29,72,0.12);color:var(--c6);font-weight:700;">乙虫 · 红方</span>';
     const extraLine = mode === 'users'
       ? `主推 ${A.esc(item.topS)} (${item.topP}%)`
       : `UV ${item.uv.toLocaleString()} · 7日 ${item.tr7.toFixed(2)}×`;
@@ -147,7 +343,7 @@ window.VRBattle = (function () {
         <div style="font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${A.esc(name)}</div>
         <div style="margin:4px 0;">${subBadge}</div>
         <div class="xs muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${extraLine}</div>
-        <div id="fighter-score-${side}" class="mono" style="font-size:26px;font-weight:800;margin-top:6px;color:${side === 'A' ? 'var(--c1)' : 'var(--c6)'};">${runningScore.toFixed(2)}</div>
+        <div id="fighter-score-${side}" class="mono" style="font-size:28px;font-weight:800;margin-top:6px;color:${side === 'A' ? 'var(--c1)' : 'var(--c6)'};">${runningScore.toFixed(2)}</div>
         <div class="xs muted mono">全吧 #${item.dynRk || item.rk}</div>
       </div>
     `;
@@ -157,18 +353,28 @@ window.VRBattle = (function () {
     const A = window.VRApp;
     clearTimers();
     const wrap = document.getElementById('battle-arena-body');
-    const { mode, fA, fB, rounds, totA, totB, winner, clashNote } = duel;
+    const { mode, fA, fB, rounds, totA, totB, winner, verdictTag, clashNote } = duel;
+
+    const initPctA = instant ? (totA + totB > 0 ? (100 * totA) / (totA + totB) : 50) : 50;
 
     const roundsHtml = rounds.map(r => {
+      const critChip = r.crit === 'CRUSH'
+        ? `<span class="crit-badge">🔥 绝对碾压</span>`
+        : r.crit === 'CRIT'
+          ? `<span class="crit-badge">⚡ 暴击压制</span>`
+          : '';
       const winTag = r.win === 'A'
         ? `<span style="color:var(--c1);font-weight:700;">◀ 甲胜</span>`
         : r.win === 'B'
           ? `<span style="color:var(--c6);font-weight:700;">乙胜 ▶</span>`
           : `<span class="muted">平局</span>`;
       return `
-        <div class="battle-round${instant ? ' revealed' : ''}" data-ridx="${r.idx}">
+        <div class="battle-round${instant ? ' revealed' : ''}${instant && r.crit ? ' crit-round' : ''}" data-ridx="${r.idx}">
           <div class="between xs">
-            <span style="font-weight:700;">第 ${r.idx} 关 · ${r.label}（权重 ${r.weightPct}%）</span>
+            <div class="row" style="gap:6px;">
+              <span style="font-weight:700;">第 ${r.idx} 关 · ${r.label}（权重 ${r.weightPct}%）</span>
+              ${critChip}
+            </div>
             <span>${winTag}</span>
           </div>
           <div class="battle-bar-pair">
@@ -178,11 +384,11 @@ window.VRBattle = (function () {
                 <b style="color:var(--c1);">+${r.wA.toFixed(1)}</b>
               </div>
               <div class="battle-bar-left" style="margin-top:4px;">
-                <div class="bar-fill" style="width:${Math.min(100, r.sA)}%;background:var(--c1);"></div>
+                <div class="beam-fill beam-a" data-target="${Math.min(100, r.sA)}" style="width:${instant ? Math.min(100, r.sA) : 0}%;background:linear-gradient(90deg, #1d4ed8, #60a5fa);"></div>
               </div>
             </div>
-            <div class="mono xs muted" style="text-align:center;">
-              <div>${r.sA.toFixed(0)} : ${r.sB.toFixed(0)}</div>
+            <div class="mono xs muted" style="text-align:center;font-weight:700;">
+              ${r.sA.toFixed(0)} : ${r.sB.toFixed(0)}
             </div>
             <div>
               <div class="between xs mono">
@@ -190,7 +396,7 @@ window.VRBattle = (function () {
                 <span class="muted">${r.rawB}</span>
               </div>
               <div class="battle-bar-right" style="margin-top:4px;">
-                <div class="bar-fill" style="width:${Math.min(100, r.sB)}%;background:var(--c6);"></div>
+                <div class="beam-fill beam-b" data-target="${Math.min(100, r.sB)}" style="width:${instant ? Math.min(100, r.sB) : 0}%;background:linear-gradient(90deg, #fb7185, #be123c);"></div>
               </div>
             </div>
           </div>
@@ -199,9 +405,9 @@ window.VRBattle = (function () {
     }).join('');
 
     const winBannerText = winner === 'A'
-      ? `🏆 胜者：${itemName(mode, fA)}（${totA.toFixed(2)} vs ${totB.toFixed(2)}，领先 +${(totA - totB).toFixed(2)} 分）`
+      ? `🏆 ${verdictTag}！胜者：${itemName(mode, fA)}（${totA.toFixed(2)} vs ${totB.toFixed(2)}，领先 +${(totA - totB).toFixed(2)} 分）`
       : winner === 'B'
-        ? `🏆 胜者：${itemName(mode, fB)}（${totB.toFixed(2)} vs ${totA.toFixed(2)}，领先 +${(totB - totA).toFixed(2)} 分）`
+        ? `🏆 ${verdictTag}！胜者：${itemName(mode, fB)}（${totB.toFixed(2)} vs ${totA.toFixed(2)}，领先 +${(totB - totA).toFixed(2)} 分）`
         : `🤝 势均力敌，打成平手（${totA.toFixed(2)} 分）`;
 
     const histHtml = gauntletActive && gauntletHistory.length
@@ -209,29 +415,63 @@ window.VRBattle = (function () {
       : '';
 
     wrap.innerHTML = `
-      <div class="battle-header-grid">
-        ${renderFighterCard(mode, fA, 'A', instant ? totA : 0, instant && winner === 'A')}
-        <div class="fighter-vs">⚔️<div class="xs muted" style="margin-top:2px;">VS</div></div>
-        ${renderFighterCard(mode, fB, 'B', instant ? totB : 0, instant && winner === 'B')}
+      <div id="battle-stage-root" class="stack-md">
+        <div class="battle-hero-grid">
+          <canvas id="battle-confetti" class="battle-confetti-canvas"></canvas>
+          ${renderFighterCard(mode, fA, 'A', instant ? totA : 0, instant && winner === 'A')}
+          ${renderHexRadarSVG(mode, fA, fB)}
+          ${renderFighterCard(mode, fB, 'B', instant ? totB : 0, instant && winner === 'B')}
+        </div>
+
+        <!-- Live Tug-of-War Power Gauge -->
+        <div class="stack-sm" style="gap:4px;">
+          <div class="between xs mono">
+            <span style="color:var(--c1);font-weight:700;">⚔️ ${A.esc(itemName(mode, fA))} <span id="tug-pct-a">${initPctA.toFixed(0)}%</span></span>
+            <span class="muted">实时战力拉锯条</span>
+            <span style="color:var(--c6);font-weight:700;"><span id="tug-pct-b">${(100 - initPctA).toFixed(0)}%</span> ${A.esc(itemName(mode, fB))} ⚔️</span>
+          </div>
+          <div class="tug-bar-wrap">
+            <div id="tug-bar-a" class="tug-bar-a" style="width:${initPctA.toFixed(1)}%;"></div>
+            <div class="tug-bar-b"></div>
+            <div id="tug-spark" class="tug-spark" style="left:${initPctA.toFixed(1)}%;"></div>
+          </div>
+        </div>
+
+        <div class="sub-box xs" style="text-align:center;font-weight:500;">${clashNote}</div>
+
+        <div id="battle-result-banner" class="sub-box${instant ? '' : ' hidden'}" style="text-align:center;font-weight:700;font-size:14px;border-color:var(--gold);background:var(--gold-soft);color:var(--fg);">
+          ${winBannerText}
+        </div>
+
+        <div class="stack-sm">${roundsHtml}</div>
+        ${histHtml}
       </div>
-
-      <div class="sub-box xs" style="text-align:center;font-weight:500;">${clashNote}</div>
-
-      <div id="battle-result-banner" class="sub-box${instant ? '' : ' hidden'}" style="text-align:center;font-weight:700;font-size:14px;border-color:var(--gold);background:var(--gold-soft);color:var(--fg);">
-        ${winBannerText}
-      </div>
-
-      <div class="stack-sm">${roundsHtml}</div>
-      ${histHtml}
     `;
 
-    const finishDuel = () => {
+    const setTug = (a, b) => {
+      const pct = a + b > 0 ? Math.max(8, Math.min(92, (100 * a) / (a + b))) : 50;
+      const bar = document.getElementById('tug-bar-a');
+      const spk = document.getElementById('tug-spark');
+      const pa = document.getElementById('tug-pct-a');
+      const pb = document.getElementById('tug-pct-b');
+      if (bar) bar.style.width = pct.toFixed(1) + '%';
+      if (spk) spk.style.left = pct.toFixed(1) + '%';
+      if (pa) pa.textContent = pct.toFixed(0) + '%';
+      if (pb) pb.textContent = (100 - pct).toFixed(0) + '%';
+    };
+
+    const finishDuel = (withCelebration = false) => {
       clearTimers();
-      wrap.querySelectorAll('.battle-round').forEach(el => el.classList.add('revealed'));
+      wrap.querySelectorAll('.battle-round').forEach(el => {
+        el.classList.add('revealed');
+        el.querySelectorAll('.beam-fill').forEach(bf => { bf.style.width = bf.dataset.target + '%'; });
+      });
       const scA = document.getElementById('fighter-score-A');
       const scB = document.getElementById('fighter-score-B');
       if (scA) scA.textContent = totA.toFixed(2);
       if (scB) scB.textContent = totB.toFixed(2);
+      setTug(totA, totB);
+
       const cardA = document.getElementById('fighter-card-A');
       const cardB = document.getElementById('fighter-card-B');
       if (winner === 'A' && cardA) cardA.classList.add('winner');
@@ -239,7 +479,11 @@ window.VRBattle = (function () {
       const ban = document.getElementById('battle-result-banner');
       if (ban) ban.classList.remove('hidden');
 
-      // Update gauntlet streak on completion
+      if (withCelebration) {
+        playSfx('win');
+        launchConfetti(winner);
+      }
+
       if (gauntletActive && !duel._gauntletRecorded) {
         duel._gauntletRecorded = true;
         const win = winner !== 'B';
@@ -260,7 +504,7 @@ window.VRBattle = (function () {
     };
 
     if (instant) {
-      finishDuel();
+      finishDuel(false);
       return;
     }
 
@@ -268,25 +512,58 @@ window.VRBattle = (function () {
     const skipBtn = document.getElementById('battle-skip-btn');
     if (skipBtn) {
       skipBtn.classList.remove('hidden');
-      skipBtn.onclick = finishDuel;
+      skipBtn.onclick = () => finishDuel(true);
     }
 
     let accA = 0, accB = 0;
     rounds.forEach((r, idx) => {
       const t = setTimeout(() => {
-        const el = wrap.querySelector(`.battle-round[data-ridx="${r.idx}"]`);
-        if (el) el.classList.add('revealed');
+        const rowEl = wrap.querySelector(`.battle-round[data-ridx="${r.idx}"]`);
+        if (rowEl) {
+          rowEl.classList.add('revealed');
+          if (r.crit) rowEl.classList.add('crit-round');
+          requestAnimationFrame(() => {
+            rowEl.querySelectorAll('.beam-fill').forEach(bf => { bf.style.width = bf.dataset.target + '%'; });
+          });
+          // Midpoint clash shockwave ring
+          const pair = rowEl.querySelector('.battle-bar-pair');
+          if (pair) {
+            const ring = document.createElement('div');
+            ring.className = 'clash-ring';
+            pair.appendChild(ring);
+            setTimeout(() => ring.remove(), 580);
+          }
+        }
+
+        const prevA = accA, prevB = accB;
         accA += r.wA;
         accB += r.wB;
-        const scA = document.getElementById('fighter-score-A');
-        const scB = document.getElementById('fighter-score-B');
-        if (scA) scA.textContent = accA.toFixed(2);
-        if (scB) scB.textContent = accB.toFixed(2);
-        if (idx === rounds.length - 1) {
-          const tEnd = setTimeout(finishDuel, 260);
-          animTimers.push(tEnd);
+        animateNumber(document.getElementById('fighter-score-A'), prevA, accA, 320);
+        animateNumber(document.getElementById('fighter-score-B'), prevB, accB, 320);
+        setTug(accA, accB);
+
+        if (r.win === 'A') {
+          spawnFloatPts('A', `+${r.wA.toFixed(1)}${r.crit ? ' ⚡' : ''}`, 'var(--c1)');
+          const loserCard = document.getElementById('fighter-card-B');
+          if (loserCard) { loserCard.classList.remove('fighter-hit'); void loserCard.offsetWidth; loserCard.classList.add('fighter-hit'); }
+        } else if (r.win === 'B') {
+          spawnFloatPts('B', `+${r.wB.toFixed(1)}${r.crit ? ' ⚡' : ''}`, 'var(--c6)');
+          const loserCard = document.getElementById('fighter-card-A');
+          if (loserCard) { loserCard.classList.remove('fighter-hit'); void loserCard.offsetWidth; loserCard.classList.add('fighter-hit'); }
         }
-      }, 260 + idx * 340);
+
+        if (r.crit) {
+          playSfx('crit');
+          const stageRoot = document.getElementById('battle-stage-root');
+          if (stageRoot) { stageRoot.classList.remove('battle-shake'); void stageRoot.offsetWidth; stageRoot.classList.add('battle-shake'); }
+        } else {
+          playSfx('hit');
+        }
+
+        if (idx === rounds.length - 1) {
+          animTimers.push(setTimeout(() => finishDuel(true), 420));
+        }
+      }, 220 + idx * 460);
       animTimers.push(t);
     });
   }
@@ -370,15 +647,7 @@ window.VRBattle = (function () {
           const nm = itemName(mode, x);
           const av = mode === 'users' ? A.renderAvatarHtml(x.uid, nm, 22) : '';
           const sc = (x.dyn != null ? x.dyn : (mode === 'streamers' ? x.dhi : x.uai)).toFixed(1);
-          return `
-            <div class="combo-item" data-midx="${idx}">
-              <div class="row" style="gap:6px;flex-wrap:nowrap;min-width:0;">
-                ${av}
-                <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${A.esc(nm)}</strong>
-              </div>
-              <span class="mono xs muted">#${x.dynRk || x.rk} · ${sc}</span>
-            </div>
-          `;
+          return `<div class="combo-item" data-midx="${idx}"><div class="row" style="gap:6px;flex-wrap:nowrap;min-width:0;">${av}<strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${A.esc(nm)}</strong></div><span class="mono xs muted">#${x.dynRk || x.rk} · ${sc}</span></div>`;
         }).join('');
         list.querySelectorAll('.combo-item[data-midx]').forEach(el => {
           el.addEventListener('mousedown', ev => {
@@ -435,6 +704,10 @@ window.VRBattle = (function () {
     document.getElementById('battle-gauntlet-next').addEventListener('click', nextGauntletChallenger);
     document.getElementById('battle-gauntlet-stop').addEventListener('click', stopGauntlet);
     document.getElementById('battle-random-btn').addEventListener('click', pickRandomBattle);
+    document.getElementById('battle-sfx-btn').addEventListener('click', e => {
+      sfxEnabled = !sfxEnabled;
+      e.currentTarget.textContent = sfxEnabled ? '🔊 音效开' : '🔇 已静音';
+    });
     document.getElementById('battle-export-btn').addEventListener('click', () => {
       if (!lastResult) startBattle(true);
       if (window.VRPng && lastResult) window.VRPng.exportBattle(lastResult);

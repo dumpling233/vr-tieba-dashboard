@@ -696,5 +696,25 @@ window.VRPng = (function () {
     openModal(`爆帖榜 TOP 15 长图（${sortTitle}）`, `vr_hotposts_${sortKey}.png`, c);
   }
 
-  return { exportUserCard, exportStreamerCard, exportBattle, exportArena, exportStreamerRank, exportUserRank, exportHotPosts };
+  function exportRawCanvas(title, filename, srcCanvas) {
+    const pal = getPal();
+    const W = 860, H = 600;
+    const { c, ctx } = createCanvas(W, H);
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `800 19px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText(`🌐 vr信吧 · ${title}`, 24, 34);
+    fillRoundRect(ctx, 20, 58, W - 40, H - 102, 12, pal.card, pal.border);
+    if (srcCanvas && srcCanvas.width && srcCanvas.height) {
+      const boxW = W - 52, boxH = H - 114;
+      const ratio = Math.min(boxW / srcCanvas.width, boxH / srcCanvas.height);
+      const dw = srcCanvas.width * ratio, dh = srcCanvas.height * ratio;
+      ctx.drawImage(srcCanvas, 26 + (boxW - dw) / 2, 64 + (boxH - dh) / 2, dw, dh);
+    }
+    drawFooter(ctx, W, H, pal);
+    openModal(title, filename, c);
+  }
+
+  return { exportUserCard, exportStreamerCard, exportBattle, exportArena, exportStreamerRank, exportUserRank, exportHotPosts, exportRawCanvas };
 })();

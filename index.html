@@ -221,7 +221,35 @@
 
     .bar-track { height: 8px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; flex: 1; min-width: 50px; }
     .bar-track-sm { height: 6px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 999px; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.48s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    /* Global Micro-Animations & FLIP Rank Transitions */
+    @keyframes tabEnter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes itemEnter { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes flashUp { 0% { background: rgba(5, 150, 105, 0.24); } 100% { background: transparent; } }
+    @keyframes flashDown { 0% { background: rgba(220, 38, 38, 0.20); } 100% { background: transparent; } }
+    .tab-enter { animation: tabEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+    .flip-enter { animation: itemEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+    .flip-flash-up { animation: flashUp 0.9s ease-out; }
+    .flip-flash-down { animation: flashDown 0.9s ease-out; }
+
+    /* Calendar Heatmap & Stacked Composition */
+    .cal-heat-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+    .cal-cell {
+      aspect-ratio: 1.35;
+      border-radius: 4px;
+      border: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+      cursor: default;
+    }
+    .cal-cell:hover { transform: scale(1.16); border-color: var(--primary); z-index: 5; }
+    .stack-bar-track { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--card-subtle); gap: 1px; }
+    .stack-bar-seg { height: 100%; transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
     input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
     input[type="text"], select {
       padding: 6px 10px;
@@ -265,17 +293,21 @@
     .wall-card:hover { border-color: var(--primary); transform: translateY(-1px); }
     .wall-card.selected { border-color: var(--primary); background: var(--primary-soft); }
 
-    /* Arena Scatter Plot */
+    /* Arena Scatter Plot + Zoom & Pan */
     .arena-stage {
       position: relative;
       width: 100%;
-      height: 520px;
+      height: 540px;
       background: var(--bg);
       border: 1px solid var(--border-soft);
       border-radius: 10px;
       overflow: hidden;
       user-select: none;
+      touch-action: none;
+      cursor: crosshair;
     }
+    .arena-stage.pan-mode { cursor: grab; }
+    .arena-stage.pan-mode.is-panning { cursor: grabbing; }
     .arena-node {
       position: absolute;
       transform: translate(-50%, -50%);
@@ -284,20 +316,48 @@
       border: 2px solid var(--card);
       background: var(--card);
       cursor: pointer;
-      transition: transform 0.14s, box-shadow 0.14s, z-index 0s;
+      transition: left 0.56s cubic-bezier(0.22, 1, 0.36, 1), top 0.56s cubic-bezier(0.22, 1, 0.36, 1), width 0.32s ease, height 0.32s ease, opacity 0.28s ease, transform 0.16s ease, box-shadow 0.16s ease;
       display: flex;
       align-items: center;
       justify-content: center;
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+      will-change: left, top, transform;
     }
-    .arena-node:hover { transform: translate(-50%, -50%) scale(1.26); z-index: 60 !important; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); }
-    .arena-node.picked-a { border-color: var(--c1) !important; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35); z-index: 55 !important; }
-    .arena-node.picked-b { border-color: var(--c6) !important; box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.35); z-index: 55 !important; }
+    .arena-stage.is-panning .arena-node,
+    .arena-stage.is-wheel-zoom .arena-node { transition: transform 0.14s ease, opacity 0.14s ease !important; }
+    .arena-node.out-of-view { opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(0.4); }
+    .arena-node:hover { transform: translate(-50%, -50%) scale(1.28); z-index: 60 !important; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); }
+    .arena-node.picked-a { border-color: var(--c1) !important; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.38); z-index: 55 !important; }
+    .arena-node.picked-b { border-color: var(--c6) !important; box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.38); z-index: 55 !important; }
+    .arena-hud {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--card) 88%, transparent);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.10);
+    }
+    .arena-hud .btn-sm { padding: 3px 7px; font-size: 11.5px; }
+    .arena-zoom-box {
+      position: absolute;
+      z-index: 75;
+      border: 1.5px dashed var(--primary);
+      background: rgba(37, 99, 235, 0.14);
+      border-radius: 4px;
+      pointer-events: none;
+    }
     .arena-tooltip {
       position: fixed;
       z-index: 900;
       pointer-events: none;
-      width: 260px;
+      width: 268px;
       max-width: calc(100vw - 24px);
       padding: 10px 12px;
       border-radius: 10px;
@@ -307,12 +367,92 @@
       font-size: 12px;
     }
 
-    /* Battle Arena (斗虫台) */
-    .battle-header-grid {
+    /* Battle Arena High-Energy Combat VFX */
+    @keyframes battleShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      20% { transform: translate3d(-6px, 2px, 0); }
+      40% { transform: translate3d(6px, -2px, 0); }
+      60% { transform: translate3d(-4px, -1px, 0); }
+      80% { transform: translate3d(4px, 1px, 0); }
+    }
+    @keyframes cardHitRecoil {
+      0% { transform: scale(1); }
+      25% { transform: scale(0.95) translateX(4px); filter: brightness(1.18); border-color: var(--error); }
+      100% { transform: scale(1); }
+    }
+    @keyframes critPop {
+      0% { opacity: 0; transform: scale(0.4) rotate(-8deg); }
+      55% { opacity: 1; transform: scale(1.18) rotate(3deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+    @keyframes clashPulse {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.4); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(2.4); }
+    }
+    @keyframes floatDelta {
+      0% { opacity: 0; transform: translateY(8px) scale(0.8); }
+      25% { opacity: 1; transform: translateY(-4px) scale(1.08); }
+      100% { opacity: 0; transform: translateY(-28px) scale(0.96); }
+    }
+    .battle-shake { animation: battleShake 0.34s ease-in-out; }
+    .fighter-hit { animation: cardHitRecoil 0.38s ease-out; }
+    .crit-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+      color: #fff;
+      animation: critPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tug-bar-wrap {
+      position: relative;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--card-subtle);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      display: flex;
+    }
+    .tug-bar-a {
+      height: 100%;
+      background: linear-gradient(90deg, #1d4ed8, #3b82f6, #60a5fa);
+      transition: width 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tug-bar-b {
+      height: 100%;
+      flex: 1;
+      background: linear-gradient(90deg, #fb7185, #e11d48, #be123c);
+    }
+    .tug-spark {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 14px;
+      height: 22px;
+      border-radius: 999px;
+      background: #fff;
+      box-shadow: 0 0 12px 3px rgba(251, 191, 36, 0.9);
+      transition: left 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    .battle-hero-grid {
+      position: relative;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(240px, 300px) minmax(0, 1fr);
       gap: 12px;
       align-items: center;
+    }
+    .battle-confetti-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 30;
     }
     .fighter-card {
       padding: 14px;
@@ -321,38 +461,103 @@
       border: 1.5px solid var(--border);
       text-align: center;
       position: relative;
-      transition: border-color 0.25s, box-shadow 0.25s;
+      transition: border-color 0.25s, box-shadow 0.25s, transform 0.25s;
     }
     .fighter-card.winner {
       border-color: var(--gold);
-      box-shadow: 0 0 0 3px var(--gold-soft);
+      box-shadow: 0 0 0 3px var(--gold-soft), 0 8px 24px rgba(217, 119, 6, 0.22);
+      transform: translateY(-2px);
     }
-    .fighter-vs {
-      font-size: 22px;
+    .float-pts {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 16px;
       font-weight: 800;
-      color: var(--c6);
-      text-align: center;
-      padding: 0 4px;
+      pointer-events: none;
+      z-index: 25;
+      animation: floatDelta 0.85s ease-out forwards;
     }
     .battle-round {
+      position: relative;
       padding: 12px;
       border-radius: 10px;
       background: var(--bg);
       border: 1px solid var(--border-soft);
       opacity: 0;
-      transform: translateY(8px);
-      transition: opacity 0.3s ease, transform 0.3s ease;
+      transform: translateY(12px) scale(0.98);
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s;
+      overflow: hidden;
     }
-    .battle-round.revealed { opacity: 1; transform: translateY(0); }
+    .battle-round.revealed { opacity: 1; transform: translateY(0) scale(1); }
+    .battle-round.crit-round { border-color: var(--gold); }
     .battle-bar-pair {
+      position: relative;
       display: grid;
       grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr);
       gap: 8px;
       align-items: center;
       margin-top: 6px;
     }
-    .battle-bar-left { height: 9px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; display: flex; justify-content: flex-end; }
-    .battle-bar-right { height: 9px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; display: flex; justify-content: flex-start; }
+    .battle-bar-left { height: 10px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; display: flex; justify-content: flex-end; }
+    .battle-bar-right { height: 10px; border-radius: 999px; background: var(--card-subtle); overflow: hidden; display: flex; justify-content: flex-start; }
+    .beam-fill { height: 100%; border-radius: 999px; width: 0%; transition: width 0.42s cubic-bezier(0.16, 1, 0.3, 1); }
+    .clash-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 3px solid var(--gold);
+      pointer-events: none;
+      animation: clashPulse 0.55s ease-out forwards;
+    }
+
+    /* 3D Spherical Relation Graph & Treemap */
+    .sphere-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 290px;
+      gap: 14px;
+      align-items: stretch;
+    }
+    .sphere-stage {
+      position: relative;
+      width: 100%;
+      height: 500px;
+      border-radius: 12px;
+      background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c1) 10%, var(--bg)), var(--bg));
+      border: 1px solid var(--border-soft);
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+    }
+    .sphere-stage:active { cursor: grabbing; }
+    .treemap-box {
+      position: relative;
+      width: 100%;
+      height: 360px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+    }
+    .tm-tile {
+      position: absolute;
+      box-sizing: border-box;
+      border: 1.5px solid var(--card);
+      border-radius: 6px;
+      padding: 6px 7px;
+      color: #fff;
+      cursor: pointer;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: left 0.48s cubic-bezier(0.22, 1, 0.36, 1), top 0.48s cubic-bezier(0.22, 1, 0.36, 1), width 0.48s cubic-bezier(0.22, 1, 0.36, 1), height 0.48s cubic-bezier(0.22, 1, 0.36, 1), filter 0.15s;
+    }
+    .tm-tile:hover { filter: brightness(1.12); z-index: 10; }
     .combo-wrap { position: relative; flex: 1; min-width: 0; }
     .combo-list {
       position: absolute;
@@ -506,7 +711,11 @@
       .detail-sticky { display: none; }
       .mobile-only-bar { display: flex; }
       .ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .arena-stage { height: 420px; }
+      .arena-stage { height: 440px; }
+      .battle-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .battle-radar-slot { grid-column: 1 / -1; order: 3; }
+      .sphere-layout { grid-template-columns: minmax(0, 1fr); }
+      .sphere-stage { height: 400px; }
     }
     @media (max-width: 768px) {
       .desktop-table-wrap { display: none; }
@@ -538,11 +747,13 @@
       .ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .mini-grid { gap: 6px; }
       .mini-grid .sub-box { padding: 7px 6px; }
-      .arena-stage { height: 370px; }
-      .battle-header-grid { grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr); gap: 6px; }
+      .arena-stage { height: 390px; }
+      .arena-hud { top: 6px; right: 6px; padding: 3px 4px; gap: 3px; }
+      .arena-hud .btn-sm { padding: 2px 6px; font-size: 11px; }
       .fighter-card { padding: 10px 8px; }
-      .fighter-vs { font-size: 16px; }
       .battle-bar-pair { grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr); gap: 5px; }
+      .sphere-stage { height: 350px; }
+      .treemap-box { height: 320px; }
       .card-wall-grid { grid-template-columns: minmax(0, 1fr); }
       h1 { font-size: 17px; }
     }
@@ -568,7 +779,7 @@
           <button data-tab="battle" class="btn tab-btn">斗虫台</button>
           <button data-tab="hotposts" class="btn tab-btn">爆帖榜</button>
           <button data-tab="trends" class="btn tab-btn">30天趋势</button>
-          <button data-tab="structure" class="btn tab-btn">代际与共现</button>
+          <button data-tab="structure" class="btn tab-btn">全景图谱</button>
           <button data-tab="method" class="btn tab-btn">指标说明</button>
         </div>
         <div class="header-tools">
@@ -844,8 +1055,8 @@
         <section class="card card-pad stack-md">
           <div class="between">
             <div>
-              <h2>四象限对数竞技场（Arena）</h2>
-              <p class="xs muted">点击任意头像选为「甲虫」，再点第二个选为「乙虫」立即进入斗虫台开战；悬浮查看详细战绩</p>
+              <h2>四象限对数竞技场（Arena · 支持框选与滚轮缩放）</h2>
+              <p class="xs muted">左键框选空白处可放大密集区，滚轮以鼠标为中心缩放；点选 2 个头像直接拉进斗虫台开战</p>
             </div>
             <div class="row" style="gap:6px;">
               <button data-amode="users" class="btn btn-sm amode-btn active">吧友竞技场</button>
@@ -865,11 +1076,22 @@
             </div>
           </div>
 
-          <div id="arena-stage" class="arena-stage"></div>
+          <div id="arena-stage" class="arena-stage">
+            <div class="arena-hud">
+              <button id="arena-zoom-in" class="btn btn-sm" title="放大">＋</button>
+              <button id="arena-zoom-out" class="btn btn-sm" title="缩小">－</button>
+              <button id="arena-focus-dense" class="btn btn-sm" title="一键放大至头部密集区">🎯 聚焦密集区</button>
+              <button id="arena-pan-toggle" class="btn btn-sm" title="切换框选放大 / 拖拽平移">✋ 平移</button>
+              <button id="arena-zoom-reset" class="btn btn-sm" title="重置视图">↺ <span id="arena-zoom-label" class="mono">1.0×</span></button>
+            </div>
+            <svg id="arena-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></svg>
+            <div id="arena-nodes-layer" style="position:absolute;inset:0;pointer-events:none;"></div>
+            <div id="arena-zoom-box" class="arena-zoom-box hidden"></div>
+          </div>
 
           <div class="between xs muted">
             <div id="arena-legend" class="row" style="gap:10px;"></div>
-            <span>提示：点击头像选甲虫/乙虫，双击或再点同一头像取消选择</span>
+            <span>交互：左键框选放大 · 滚轮定点缩放 · 右键/平移模式拖动画布 · 手机双指缩放</span>
           </div>
         </section>
       </main>
@@ -885,6 +1107,7 @@
             <div class="row" style="gap:6px;">
               <button data-bmode="users" class="btn btn-sm bmode-btn active">吧友斗虫</button>
               <button data-bmode="streamers" class="btn btn-sm bmode-btn">主播斗虫</button>
+              <button id="battle-sfx-btn" class="btn btn-sm" title="切换战斗合成音效">🔊 音效开</button>
               <button id="battle-export-btn" class="btn btn-sm">📤 导出战果图</button>
             </div>
           </div>
@@ -975,8 +1198,66 @@
         </section>
       </main>
 
-      <!-- ==================== TAB 7: STRUCTURE ==================== -->
+      <!-- ==================== TAB 7: VISUAL ATLAS (全景图谱) ==================== -->
       <main id="tab-structure" class="hidden stack-md">
+        <!-- 3D Spherical Co-Mention Network -->
+        <section class="card card-pad stack-md">
+          <div class="between">
+            <div>
+              <h2>🌐 3D 悬浮球面主播关系星图（3D Spherical Network Graph）</h2>
+              <p class="xs muted">36 位核心主播悬浮于 3D 球面：点大小 = 讨论热度、颜色 = 期数家族、连线粗细 = 同帖/同楼共现频次；拖拽 360° 旋转、滚轮缩放、点击任意主播高亮其关联圈</p>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button id="sphere-spin-btn" class="btn btn-sm">⏸ 暂停自转</button>
+              <button id="sphere-reset-btn" class="btn btn-sm">↺ 重置视角</button>
+              <button id="sphere-export-btn" class="btn btn-sm">📤 导出星图</button>
+            </div>
+          </div>
+
+          <div class="sphere-layout">
+            <div id="sphere-stage" class="sphere-stage">
+              <canvas id="sphere-canvas" style="width:100%;height:100%;display:block;"></canvas>
+            </div>
+            <div id="sphere-spotlight" class="sub-box stack-sm" style="display:flex;flex-direction:column;justify-content:space-between;">
+              <div class="xs muted">点击球面上任意主播节点，点亮她的共现社交圈并查看强关联排行。</div>
+            </div>
+          </div>
+          <div id="sphere-legend" class="row xs muted"></div>
+        </section>
+
+        <!-- Squarified Treemap -->
+        <section class="card card-pad stack-md">
+          <div class="between">
+            <div>
+              <h2>🗺️ 全吧讨论度版图矩形树图（Treemap）</h2>
+              <p class="xs muted">按期数家族聚合的矩形面积分割，直观呈现各期生与每位主播在贴吧的份额占比；点击任意色块直达主播详情</p>
+            </div>
+            <div class="scroll-row">
+              <button data-tm="dhi" class="btn btn-sm tm-btn active">按 VR-DHI</button>
+              <button data-tm="op" class="btn btn-sm tm-btn">按主题帖</button>
+              <button data-tm="rm" class="btn btn-sm tm-btn">按回复提及</button>
+              <button data-tm="uv" class="btn btn-sm tm-btn">按独立 UV</button>
+            </div>
+          </div>
+          <div id="treemap-box" class="treemap-box"></div>
+        </section>
+
+        <!-- Fan Camp Composition Stacked Chart -->
+        <section class="card card-pad stack-md">
+          <div class="between">
+            <div>
+              <h2>🚩 各主播铁粉阵营规模图（全吧 4,700+ 活跃吧友归属统计）</h2>
+              <p class="xs muted">统计全吧每位吧友的头号偏好主播，区分「铁血单推 ≥60%」「核心主推 35–60%」「多推泛关注 &lt;35%」，看出谁的死忠单推盘子最厚</p>
+            </div>
+            <div class="row xs muted" style="gap:10px;">
+              <span><b style="color:var(--c1);">■</b> 铁血单推</span>
+              <span><b style="color:var(--c3);">■</b> 核心主推</span>
+              <span><b style="color:var(--c2);">■</b> 多推泛关注</span>
+            </div>
+          </div>
+          <div id="fancamp-bars" class="stack-sm"></div>
+        </section>
+
         <div class="two-col">
           <section class="card card-pad stack-md">
             <div>
@@ -1067,8 +1348,9 @@
     </footer>
   </div>
 
-  <!-- Arena Floating Hover Tooltip -->
+  <!-- Arena & Trend Floating Tooltips -->
   <div id="arena-tooltip" class="arena-tooltip hidden"></div>
+  <div id="trend-tooltip" class="arena-tooltip hidden"></div>
 
   <!-- Mobile Bottom-Sheet Detail Drawer -->
   <div id="mobile-sheet-backdrop" class="sheet-backdrop hidden">
@@ -1101,9 +1383,10 @@
     </div>
   </div>
 
-  <script src="./js/core.js?v=3" defer></script>
-  <script src="./js/arena.js?v=3" defer></script>
-  <script src="./js/battle.js?v=3" defer></script>
-  <script src="./js/png.js?v=3" defer></script>
+  <script src="./js/core.js?v=4" defer></script>
+  <script src="./js/arena.js?v=4" defer></script>
+  <script src="./js/battle.js?v=4" defer></script>
+  <script src="./js/visuals.js?v=4" defer></script>
+  <script src="./js/png.js?v=4" defer></script>
 </body>
 </html>

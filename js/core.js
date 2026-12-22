@@ -59,6 +59,62 @@ window.VRApp = (function () {
     return window.innerWidth <= 1024;
   }
 
+  // ==================== FLIP LAYOUT ANIMATION ENGINE ====================
+  function captureFLIP(container, selector, keyAttr) {
+    const map = new Map();
+    if (!container || container.classList.contains('hidden')) return map;
+    const nodes = container.querySelectorAll(selector);
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      const k = el.getAttribute(keyAttr);
+      if (!k) continue;
+      el.style.transition = 'none';
+      el.style.transform = '';
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) map.set(k, { left: r.left, top: r.top, idx: i });
+    }
+    return map;
+  }
+
+  function playFLIP(container, selector, keyAttr, prevMap) {
+    if (!container || !prevMap || prevMap.size === 0 || container.classList.contains('hidden')) return;
+    const nodes = container.querySelectorAll(selector);
+    const toAnimate = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      const k = el.getAttribute(keyAttr);
+      const prev = k ? prevMap.get(k) : null;
+      if (!prev) {
+        el.classList.add('flip-enter');
+        continue;
+      }
+      const cur = el.getBoundingClientRect();
+      const dx = prev.left - cur.left;
+      const dy = prev.top - cur.top;
+      if (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2) {
+        el.style.transition = 'none';
+        el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+        const dir = i < prev.idx ? 'up' : i > prev.idx ? 'down' : '';
+        toAnimate.push({ el, dir });
+      }
+    }
+    if (!toAnimate.length) return;
+    void container.offsetHeight;
+    requestAnimationFrame(() => {
+      for (const { el, dir } of toAnimate) {
+        el.style.transition = 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)';
+        el.style.transform = 'translate3d(0, 0, 0)';
+        if (dir === 'up') el.classList.add('flip-flash-up');
+        else if (dir === 'down') el.classList.add('flip-flash-down');
+        el.addEventListener('transitionend', function clean() {
+          el.style.transition = '';
+          el.style.transform = '';
+          el.removeEventListener('transitionend', clean);
+        });
+      }
+    });
+  }
+
   function tierColor(score) {
     if (score >= 85) return 'var(--c1)';
     if (score >= 55) return 'var(--c2)';
@@ -293,7 +349,15 @@ window.VRApp = (function () {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === target));
     ['leaderboard', 'users', 'arena', 'battle', 'hotposts', 'trends', 'structure', 'method'].forEach(t => {
       const el = document.getElementById('tab-' + t);
-      if (el) el.classList.toggle('hidden', t !== target);
+      if (el) {
+        const show = t === target;
+        el.classList.toggle('hidden', !show);
+        if (show) {
+          el.classList.remove('tab-enter');
+          void el.offsetWidth;
+          el.classList.add('tab-enter');
+        }
+      }
     });
     if (target === 'users') {
       renderUsersLeaderboard();
@@ -311,6 +375,7 @@ window.VRApp = (function () {
       renderTrendsTab();
     } else if (target === 'structure') {
       renderStructureTab();
+      if (window.VRVisuals) window.VRVisuals.render();
     }
   }
 
@@ -413,6 +478,71 @@ window.VRApp = (function () {
     const labels = state.DATA.window.date_labels;
     const ticks = [0, 7, 14, 21, 29];
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;"><path d="${areaD}" fill="${col}" opacity="0.16" /><path d="${lineD}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" />${ticks.map(idx => `<text x="${(padL + (idx / 29) * (W - padL - padR)).toFixed(1)}" y="${H - 4}" text-anchor="${idx === 0 ? 'start' : idx === 29 ? 'end' : 'middle'}">${labels[idx]}</text>`).join('')}</svg>`;
+  }
+
+  function renderCalendarHeatmapHtml(daily, rgbTriplet) {
+    const labels = (state.DATA && state.DATA.window && state.DATA.window.date_labels) || [];
+    const maxV = Math.max(...(daily || []), 1);
+    return `
+      <div class="cal-heat-grid">
+        ${(daily || []).map((v, i) => {
+          const ratio = v > 0 ? Math.min(1, Math.sqrt(v / maxV)) : 0;
+          const bg = v > 0 ? `rgba(${rgbTriplet}, ${(0.14 + 0.78 * ratio).toFixed(2)})` : 'var(--card-subtle)';
+          const fgCol = ratio > 0.52 ? '#ffffff' : 'var(--muted)';
+          const dayNum = (labels[i] || '').split('-')[1] || String(i + 1);
+          return `<div class="cal-cell" style="background:${bg};color:${fgCol};" title="${labels[i] || ''}: ${Number(v).toFixed(1)}">${dayNum}</div>`;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderCompositionBarHtml(segs) {
+    const tot = segs.reduce((a, s) => a + Math.max(0, s.val), 0) || 1;
+    const bar = segs.map(s => {
+      const pct = (100 * Math.max(0, s.val)) / tot;
+      return pct > 0.5 ? `<div class="stack-bar-seg" style="width:${pct.toFixed(1)}%;background:${s.color};" title="${s.label}: ${s.val.toLocaleString()} (${pct.toFixed(1)}%)"></div>` : '';
+    }).join('');
+    const leg = segs.map(s => {
+      const pct = (100 * Math.max(0, s.val)) / tot;
+      return `<span class="xs muted"><b style="color:${s.color};">●</b> ${s.label} <span class="mono" style="color:var(--fg);">${pct.toFixed(0)}%</span></span>`;
+    }).join('');
+    return `<div class="sub-box stack-sm"><div class="stack-bar-track">${bar}</div><div class="row" style="gap:10px;">${leg}</div></div>`;
+  }
+
+  function renderDonutPrefsSVG(prefs, topS, topP) {
+    if (!prefs || !prefs.length) return '';
+    const R = 36, C = 2 * Math.PI * R;
+    let acc = 0;
+    const slices = prefs.slice(0, 5).map((p, i) => {
+      const frac = Math.max(0, Math.min(100, p.pct)) / 100;
+      const len = frac * C;
+      const dash = `${len.toFixed(1)} ${(C - len).toFixed(1)}`;
+      const offset = (-acc * C).toFixed(1);
+      acc += frac;
+      return `<circle cx="50" cy="50" r="${R}" fill="none" stroke="${CHART_COLORS[i % CHART_COLORS.length]}" stroke-width="12" stroke-dasharray="${dash}" stroke-dashoffset="${offset}" transform="rotate(-90 50 50)"><title>${esc(p.id)}: ${p.pct}%</title></circle>`;
+    });
+    if (acc < 0.995) {
+      const rem = (1 - acc) * C;
+      slices.push(`<circle cx="50" cy="50" r="${R}" fill="none" stroke="var(--card-subtle)" stroke-width="12" stroke-dasharray="${rem.toFixed(1)} ${(C - rem).toFixed(1)}" stroke-dashoffset="${(-acc * C).toFixed(1)}" transform="rotate(-90 50 50)"><title>其他主播: ${((1 - acc) * 100).toFixed(1)}%</title></circle>`);
+    }
+    return `
+      <div class="sub-box" style="display:flex;align-items:center;gap:12px;">
+        <svg viewBox="0 0 100 100" style="width:94px;height:94px;flex-shrink:0;">
+          <circle cx="50" cy="50" r="${R}" fill="none" stroke="var(--card-subtle)" stroke-width="12" />
+          ${slices.join('')}
+          <text x="50" y="47" text-anchor="middle" style="font-size:13px;font-weight:800;fill:var(--fg);font-family:ui-monospace,monospace;">${topP}%</text>
+          <text x="50" y="61" text-anchor="middle" style="font-size:9.5px;fill:var(--muted);">${esc((topS || '').slice(0, 4))}</text>
+        </svg>
+        <div class="stack-sm" style="flex:1;min-width:0;gap:4px;">
+          ${prefs.slice(0, 5).map((p, i) => `
+            <div class="between xs">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b style="color:${CHART_COLORS[i % CHART_COLORS.length]};">●</b> ${esc(p.id)}</span>
+              <span class="mono" style="font-weight:600;">${p.pct}%</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
   }
 
   function renderHotThreadsHtml(hotList, emptyMsg, maxInit = 3) {
@@ -592,6 +722,11 @@ window.VRApp = (function () {
     mList.classList.toggle('hidden', isWall);
     cWall.classList.toggle('hidden', !isWall);
 
+    // Capture FLIP positions before DOM update
+    const prevTbody = captureFLIP(tbody, 'tr[data-id]', 'data-id');
+    const prevMobile = captureFLIP(mList, '.m-row[data-id]', 'data-id');
+    const prevWall = captureFLIP(cWall, '.wall-card[data-id]', 'data-id');
+
     if (!filtered.length) {
       tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px 12px;">未找到匹配的主播</td></tr>`;
       mList.innerHTML = `<div class="muted xs" style="text-align:center;padding:24px 12px;">未找到匹配的主播</div>`;
@@ -670,6 +805,10 @@ window.VRApp = (function () {
     tbody.innerHTML = tableRowsHtml.join('');
     mList.innerHTML = mobileCardsHtml.join('');
     cWall.innerHTML = wallCardsHtml.join('');
+
+    playFLIP(tbody, 'tr[data-id]', 'data-id', prevTbody);
+    playFLIP(mList, '.m-row[data-id]', 'data-id', prevMobile);
+    playFLIP(cWall, '.wall-card[data-id]', 'data-id', prevWall);
 
     const onPick = id => {
       state.selectedId = id;
@@ -757,8 +896,18 @@ window.VRApp = (function () {
       </div>
 
       <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">30 天每日讨论走势</span><span class="muted mono">近7日势头 ${r.tr7.toFixed(2)}×</span></div>
+        <div class="between xs"><span style="font-weight:600;">讨论来源结构（专帖 vs 合帖 vs 跨帖提及）</span><span class="muted mono">总计 ${(r.op + r.rm).toLocaleString()}</span></div>
+        ${renderCompositionBarHtml([
+          { label: '单主角专帖', val: r.solo, color: 'var(--c1)' },
+          { label: '多主角合帖', val: Math.max(0, r.op - r.solo), color: 'var(--c3)' },
+          { label: '回复提及', val: r.rm, color: 'var(--c2)' },
+        ])}
+      </div>
+
+      <div class="stack-sm">
+        <div class="between xs"><span style="font-weight:600;">30 天每日讨论走势与热度日历</span><span class="muted mono">近7日势头 ${r.tr7.toFixed(2)}×</span></div>
         ${renderSparklineSVG(r.daily, 'var(--c1)')}
+        ${renderCalendarHeatmapHtml(r.daily, '37, 99, 235')}
       </div>
 
       <div class="stack-sm">
@@ -860,6 +1009,10 @@ window.VRApp = (function () {
     tWrap.classList.toggle('hidden', isWall);
     mList.classList.toggle('hidden', isWall);
     cWall.classList.toggle('hidden', !isWall);
+
+    const prevUTbody = captureFLIP(tbody, 'tr[data-uid]', 'data-uid');
+    const prevUMobile = captureFLIP(mList, '.m-row[data-uid]', 'data-uid');
+    const prevUWall = captureFLIP(cWall, '.wall-card[data-uid]', 'data-uid');
 
     const statusEl = document.getElementById('user-pool-status');
     const resetEl = document.getElementById('user-reset-filters');
@@ -974,6 +1127,9 @@ window.VRApp = (function () {
       tbody.innerHTML = tableRowsHtml.join('');
       mList.innerHTML = mobileCardsHtml.join('');
       cWall.innerHTML = wallCardsHtml.join('');
+      playFLIP(tbody, 'tr[data-uid]', 'data-uid', prevUTbody);
+      playFLIP(mList, '.m-row[data-uid]', 'data-uid', prevUMobile);
+      playFLIP(cWall, '.wall-card[data-uid]', 'data-uid', prevUWall);
     }
 
     const moreWrap = document.getElementById('user-loadmore-wrap');
@@ -1056,6 +1212,7 @@ window.VRApp = (function () {
 
       <div class="stack-sm">
         <div class="between xs"><span style="font-weight:600;">主播讨论偏好分布（Top ${prefs.length}）</span><span class="muted">点击主播跳转</span></div>
+        ${renderDonutPrefsSVG(prefs, u.topS, u.topP)}
         <div class="stack-sm">${prefsHtml}</div>
       </div>
 
@@ -1065,13 +1222,23 @@ window.VRApp = (function () {
       </div>
 
       <div class="stack-sm">
+        <div class="between xs"><span style="font-weight:600;">发言形态构成（发帖 vs 主楼回复 vs 楼中楼）</span><span class="muted mono">总计 ${u.tot.toLocaleString()}</span></div>
+        ${renderCompositionBarHtml([
+          { label: '主题帖', val: u.th, color: 'var(--c1)' },
+          { label: '主楼回复', val: u.fl, color: 'var(--c3)' },
+          { label: '楼中楼', val: u.lz, color: 'var(--c2)' },
+        ])}
+      </div>
+
+      <div class="stack-sm">
         <div class="between xs"><span style="font-weight:600;">与全吧活跃中位数对比</span><span class="muted">竖线 = 中位基准</span></div>
         <div class="sub-box stack-sm">${medHtml}</div>
       </div>
 
       <div class="stack-sm">
-        <div class="between xs"><span style="font-weight:600;">30 天每日活跃轨迹</span><span class="muted mono">近7日势头 ${u.tr7.toFixed(2)}×</span></div>
+        <div class="between xs"><span style="font-weight:600;">30 天活跃轨迹与出勤热力图</span><span class="muted mono">近7日势头 ${u.tr7.toFixed(2)}×</span></div>
         ${renderSparklineSVG(u.daily, 'var(--c3)')}
+        ${renderCalendarHeatmapHtml(u.daily, '124, 58, 237')}
       </div>
 
       <div class="stack-sm">
@@ -1120,6 +1287,7 @@ window.VRApp = (function () {
       wrap.innerHTML = `<div class="muted xs" style="text-align:center;padding:28px;">未找到符合条件的爆帖</div>`;
       return;
     }
+    const prevHp = captureFLIP(wrap, '.hotpost-row[data-tid]', 'data-tid');
     const k = state.hSort;
     const maxV = Math.max(...list.map(x => x[k] || 0), 1);
     const metricLabel = { sc: '爆帖分', r: '回复', v: '浏览', ag: '点赞' }[k] || '爆帖分';
@@ -1129,7 +1297,7 @@ window.VRApp = (function () {
       const tags = (h.sids || []).map(sid => `<span class="badge badge-link hp-s-jump" data-sid="${esc(sid)}">${esc(sid)}</span>`).join('');
       const pct = Math.max(4, (100 * (h[k] || 0)) / maxV);
       return `
-        <div class="hotpost-row">
+        <div class="hotpost-row" data-tid="${h.tid}">
           <div class="between" style="align-items:flex-start;flex-wrap:nowrap;">
             <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;flex:1;">
               <span class="mono" style="font-weight:700;min-width:28px;color:${idx < 3 ? 'var(--gold)' : 'var(--muted)'};">${medal}</span>
@@ -1167,6 +1335,7 @@ window.VRApp = (function () {
     wrap.querySelectorAll('.hp-s-jump').forEach(el => {
       el.addEventListener('click', () => jumpToStreamer(el.dataset.sid));
     });
+    playFLIP(wrap, '.hotpost-row[data-tid]', 'data-tid', prevHp);
   }
 
   // ==================== TRENDS & STRUCTURE ====================
@@ -1223,11 +1392,108 @@ window.VRApp = (function () {
       const pts = s.daily.map((v, i) => [padL + (i / 29) * (W - padL - padR), H - padB - (v / maxY) * (H - padT - padB), v, labels[i]]);
       const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
       const dotR = compact ? 2.3 : 3;
-      const dots = pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${dotR}" fill="${col}"><title>${s.id} (${p[3]}): ${p[2]}</title></circle>`).join('');
+      const dots = pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${dotR}" fill="${col}" />`).join('');
       return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${compact ? 1.9 : 2.2}" stroke-linejoin="round" />${dots}`;
     }).join('');
 
-    document.getElementById('trend-svg-wrap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${gridSvg}${pathsSvg}</svg>`;
+    const trendWrap = document.getElementById('trend-svg-wrap');
+    trendWrap.innerHTML = `
+      <svg id="trend-main-svg" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;touch-action:pan-y;">
+        ${gridSvg}
+        <line id="trend-crosshair" x1="0" y1="${padT}" x2="0" y2="${H - padB}" stroke="var(--primary)" stroke-width="1.3" stroke-dasharray="4,3" opacity="0" />
+        ${pathsSvg}
+        <g id="trend-active-dots"></g>
+        <rect id="trend-hit-area" x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="transparent" style="cursor:crosshair;" />
+      </svg>
+    `;
+
+    // Interactive Crosshair + Daily Ranking Floating Tooltip
+    const hitRect = document.getElementById('trend-hit-area');
+    const svgEl = document.getElementById('trend-main-svg');
+    const crosshair = document.getElementById('trend-crosshair');
+    const activeDotsG = document.getElementById('trend-active-dots');
+    const tip = document.getElementById('trend-tooltip');
+    const fThreads = state.DATA.corpus.daily_forum_threads;
+    const fReplies = state.DATA.corpus.daily_forum_replies;
+
+    const showDayTooltip = (clientX, clientY) => {
+      const rect = svgEl.getBoundingClientRect();
+      if (!rect.width) return;
+      const svgX = ((clientX - rect.left) / rect.width) * W;
+      const ratio = Math.max(0, Math.min(1, (svgX - padL) / (W - padL - padR)));
+      const dayIdx = Math.round(ratio * 29);
+      const snapX = padL + (dayIdx / 29) * (W - padL - padR);
+
+      crosshair.setAttribute('x1', snapX.toFixed(1));
+      crosshair.setAttribute('x2', snapX.toFixed(1));
+      crosshair.setAttribute('opacity', '0.9');
+
+      activeDotsG.innerHTML = series.map((s, si) => {
+        const col = CHART_COLORS[si % CHART_COLORS.length];
+        const y = H - padB - (s.daily[dayIdx] / maxY) * (H - padT - padB);
+        return `<circle cx="${snapX.toFixed(1)}" cy="${y.toFixed(1)}" r="5.2" fill="${col}" stroke="var(--card)" stroke-width="2" />`;
+      }).join('');
+
+      const comparedRanked = series
+        .map((s, si) => ({ id: s.id, val: s.daily[dayIdx] || 0, col: CHART_COLORS[si % CHART_COLORS.length] }))
+        .sort((a, b) => b.val - a.val);
+      const forumTop5 = state.DATA.rankings
+        .map(r => ({ id: r.id, val: r.daily[dayIdx] || 0 }))
+        .sort((a, b) => b.val - a.val)
+        .slice(0, 5);
+
+      tip.innerHTML = `
+        <div class="between" style="border-bottom:1px solid var(--border-soft);padding-bottom:5px;margin-bottom:6px;">
+          <strong class="mono" style="font-size:13px;">📅 ${labels[dayIdx]}</strong>
+          <span class="xs muted mono">${fThreads[dayIdx]}帖 / ${fReplies[dayIdx]}回</span>
+        </div>
+        <div class="xs muted" style="font-weight:600;margin-bottom:3px;">当前对比当日排名</div>
+        <div class="stack-sm" style="gap:3px;">
+          ${comparedRanked.map((c, idx) => `
+            <div class="between xs">
+              <span style="display:inline-flex;align-items:center;gap:5px;">
+                <span class="mono muted" style="width:14px;">#${idx + 1}</span>
+                <span style="width:8px;height:8px;border-radius:50%;background:${c.col};display:inline-block;"></span>
+                <strong>${esc(c.id)}</strong>
+              </span>
+              <span class="mono" style="font-weight:700;">${c.val.toFixed(1)}</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="xs muted" style="font-weight:600;margin-top:7px;padding-top:6px;border-top:1px solid var(--border-soft);margin-bottom:3px;">全吧当日热度 TOP 5</div>
+        <div class="stack-sm" style="gap:2px;">
+          ${forumTop5.map((c, idx) => `
+            <div class="between xs">
+              <span><span class="mono" style="color:${idx === 0 ? 'var(--gold)' : 'var(--muted)'};font-weight:700;">#${idx + 1}</span> ${esc(c.id)}</span>
+              <span class="mono muted">${c.val.toFixed(1)}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      tip.classList.remove('hidden');
+      const pad = 12;
+      const tw = tip.offsetWidth || 260;
+      const th = tip.offsetHeight || 220;
+      let tx = clientX + 16;
+      let ty = clientY - 24;
+      if (tx + tw > window.innerWidth - pad) tx = Math.max(pad, clientX - tw - 16);
+      if (ty + th > window.innerHeight - pad) ty = Math.max(pad, window.innerHeight - th - pad);
+      if (ty < pad) ty = pad;
+      tip.style.left = tx + 'px';
+      tip.style.top = ty + 'px';
+    };
+
+    const hideDayTooltip = () => {
+      crosshair.setAttribute('opacity', '0');
+      activeDotsG.innerHTML = '';
+      tip.classList.add('hidden');
+    };
+
+    hitRect.addEventListener('mousemove', ev => showDayTooltip(ev.clientX, ev.clientY));
+    hitRect.addEventListener('mouseleave', hideDayTooltip);
+    hitRect.addEventListener('touchstart', ev => { if (ev.touches[0]) showDayTooltip(ev.touches[0].clientX, ev.touches[0].clientY); }, { passive: true });
+    hitRect.addEventListener('touchmove', ev => { if (ev.touches[0]) showDayTooltip(ev.touches[0].clientX, ev.touches[0].clientY); }, { passive: true });
+
     document.getElementById('trend-legend').innerHTML = series.map((s, si) => `
       <span style="display:inline-flex;align-items:center;gap:6px;">
         <span style="width:12px;height:12px;border-radius:3px;display:inline-block;background:${CHART_COLORS[si % CHART_COLORS.length]}"></span>
@@ -1236,7 +1502,6 @@ window.VRApp = (function () {
       </span>
     `).join('');
 
-    const fThreads = state.DATA.corpus.daily_forum_threads;
     const fMax = Math.max(...fThreads, 1);
     const fw = compact ? 400 : 820, fh = compact ? 148 : 150;
     const fL = compact ? 34 : 44, fR = compact ? 10 : 16, fT = 14, fB = 26;
@@ -1563,6 +1828,7 @@ window.VRApp = (function () {
       setTimeout(() => { ensureAvatarsLoaded(); }, 400);
       if (window.VRArena) window.VRArena.init();
       if (window.VRBattle) window.VRBattle.init();
+      if (window.VRVisuals) window.VRVisuals.init();
     } catch (err) {
       banner.style.color = 'var(--error)';
       banner.textContent = '数据文件 data.json 加载失败：' + err.message + '（请通过线上网址或本地静态服务器访问）';
