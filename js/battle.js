@@ -318,8 +318,8 @@ window.VRBattle = (function () {
     const A = window.VRApp;
     const name = itemName(mode, item);
     const av = mode === 'users'
-      ? A.renderAvatarHtml(item.uid, name, 58)
-      : `<span class="avatar-mono" style="width:58px;height:58px;background:${A.hashColor(item.id)};font-size:19px;margin:0 auto;">${A.esc(name.slice(0, 2))}</span>`;
+      ? A.renderAvatarHtml(item.uid, name, 62)
+      : A.renderStreamerAvatarHtml(item.id, 62, side === 'A' ? 'var(--c1)' : 'var(--c6)');
     let subBadge = '';
     if (mode === 'users') {
       const tier = A.getUserTier(item);
@@ -332,7 +332,7 @@ window.VRBattle = (function () {
       ? '<span class="badge" style="background:var(--primary-soft);color:var(--primary);font-weight:700;">甲虫 · 蓝方</span>'
       : '<span class="badge" style="background:rgba(225,29,72,0.12);color:var(--c6);font-weight:700;">乙虫 · 红方</span>';
     const extraLine = mode === 'users'
-      ? `主推 ${A.esc(item.topS)} (${item.topP}%)`
+      ? `<span style="display:inline-flex;align-items:center;justify-content:center;gap:4px;"><span>主推</span>${item.topP > 0 ? A.renderStreamerAvatarHtml(item.topS, 16) : ''}<span>${A.esc(item.topS)} (${item.topP}%)</span></span>`
       : `UV ${item.uv.toLocaleString()} · 7日 ${item.tr7.toFixed(2)}×`;
 
     return `
@@ -645,7 +645,7 @@ window.VRBattle = (function () {
       } else {
         list.innerHTML = matches.map((x, idx) => {
           const nm = itemName(mode, x);
-          const av = mode === 'users' ? A.renderAvatarHtml(x.uid, nm, 22) : '';
+          const av = mode === 'users' ? A.renderAvatarHtml(x.uid, nm, 24) : A.renderStreamerAvatarHtml(x.id, 24);
           const sc = (x.dyn != null ? x.dyn : (mode === 'streamers' ? x.dhi : x.uai)).toFixed(1);
           return `<div class="combo-item" data-midx="${idx}"><div class="row" style="gap:6px;flex-wrap:nowrap;min-width:0;">${av}<strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${A.esc(nm)}</strong></div><span class="mono xs muted">#${x.dynRk || x.rk} · ${sc}</span></div>`;
         }).join('');

@@ -9,11 +9,16 @@ window.VRApp = (function () {
     DATA: null,
     ALL_USERS: null,
     AVATARS: {},
+    STREAMER_AVATARS: {},
+    streamerAvatarImgs: new Map(),
     allUsersPromise: null,
     allUsersStatus: 'idle',
     avatarsPromise: null,
+    streamerAvatarsPromise: null,
     cachedDynKey: '',
     cachedDynUsers: [],
+    detailModal: null, // { type: 'streamer'|'user', key: string|number }
+    detailHistory: [],
     PRESETS: {
       default: [25, 20, 25, 20, 10],
       entropy: [21, 28, 18, 25, 8],
@@ -146,6 +151,37 @@ window.VRApp = (function () {
     return `<span class="avatar-mono" style="width:${size}px;height:${size}px;background:${bg};font-size:${fs}px;">${esc(ch)}</span>`;
   }
 
+  function getStreamerAvatarDataUrl(sid) {
+    const b64 = state.STREAMER_AVATARS && state.STREAMER_AVATARS[String(sid)];
+    return b64 ? 'data:image/jpeg;base64,' + b64 : '';
+  }
+
+  function getStreamerAvatarImg(sid) {
+    const img = state.streamerAvatarImgs.get(String(sid));
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  function renderStreamerAvatarHtml(sid, size = 26, ringColor = '') {
+    const url = sid ? getStreamerAvatarDataUrl(sid) : '';
+    const ring = ringColor ? `border:2px solid ${ringColor};` : '';
+    if (url) {
+      return `<img src="${url}" alt="${esc(sid)}" class="avatar-img" style="width:${size}px;height:${size}px;${ring}" />`;
+    }
+    const ch = (String(sid || '?').trim()[0] || '?').toUpperCase();
+    const bg = hashColor(sid);
+    const fs = Math.max(9, Math.round(size * 0.44));
+    return `<span class="avatar-mono" style="width:${size}px;height:${size}px;background:${bg};font-size:${fs}px;${ring}">${esc(ch)}</span>`;
+  }
+
+  function preloadStreamerAvatarImages() {
+    for (const [sid, b64] of Object.entries(state.STREAMER_AVATARS || {})) {
+      if (!b64 || state.streamerAvatarImgs.has(sid)) continue;
+      const img = new Image();
+      img.src = 'data:image/jpeg;base64,' + b64;
+      state.streamerAvatarImgs.set(sid, img);
+    }
+  }
+
   function getUserTier(u) {
     const ut = state.DATA && state.DATA.user_tiers;
     const th = (ut && ut.thresholds) || { legend: 48, super: 29, core: 13.5, casual: 5 };
@@ -221,12 +257,35 @@ window.VRApp = (function () {
       .then(obj => {
         if (obj && obj.b) {
           state.AVATARS = obj.b;
+          hydrateHeaderAndKpis();
           refreshActiveView();
+          refreshOpenDetailModal();
         }
         return state.AVATARS;
       })
       .catch(() => state.AVATARS);
     return state.avatarsPromise;
+  }
+
+  async function ensureStreamerAvatarsLoaded() {
+    if (Object.keys(state.STREAMER_AVATARS).length > 0) return state.STREAMER_AVATARS;
+    if (state.streamerAvatarsPromise) return state.streamerAvatarsPromise;
+    const ver = encodeURIComponent((state.DATA && state.DATA.window && state.DATA.window.updated_at) || Date.now());
+    state.streamerAvatarsPromise = fetch('./streamer_avatars.json?v=' + ver, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(obj => {
+        if (obj && obj.b) {
+          state.STREAMER_AVATARS = obj.b;
+          preloadStreamerAvatarImages();
+          hydrateHeaderAndKpis();
+          updateBattlePill();
+          refreshActiveView();
+          refreshOpenDetailModal();
+        }
+        return state.STREAMER_AVATARS;
+      })
+      .catch(() => state.STREAMER_AVATARS);
+    return state.streamerAvatarsPromise;
   }
 
   async function ensureAllUsersLoaded() {
@@ -269,6 +328,11 @@ window.VRApp = (function () {
     else if (state.currentTab === 'arena' && window.VRArena) window.VRArena.render();
     else if (state.currentTab === 'battle' && window.VRBattle) window.VRBattle.render();
     else if (state.currentTab === 'hotposts') renderHotPostsTab();
+    else if (state.currentTab === 'trends') renderTrendsTab();
+    else if (state.currentTab === 'structure') {
+      renderStructureTab();
+      if (window.VRVisuals) window.VRVisuals.render();
+    }
   }
 
   // ==================== BATTLE PILL & CROSS-TAB FIGHTER PICKER ====================
@@ -279,10 +343,15 @@ window.VRApp = (function () {
       pill.classList.add('hidden');
       return;
     }
-    const modeTag = state.battleMode === 'streamers' ? '[主播]' : '[吧友]';
-    const nA = state.fighterA ? (state.fighterA.name || state.fighterA.id) : '待定';
-    const nB = state.fighterB ? (state.fighterB.name || state.fighterB.id) : '待定';
-    txt.textContent = `${modeTag} ${nA} vs ${nB}`;
+    const isS = state.battleMode === 'streamers';
+    const modeTag = isS ? '[主播]' : '[吧友]';
+    const chip = f => {
+      if (!f) return '<span class="muted">待定</span>';
+      const nm = isS ? f.id : f.name;
+      const av = isS ? renderStreamerAvatarHtml(f.id, 18) : renderAvatarHtml(f.uid, nm, 18);
+      return `<span style="display:inline-flex;align-items:center;gap:4px;vertical-align:middle;">${av}<span>${esc(nm)}</span></span>`;
+    };
+    txt.innerHTML = `<span class="muted">${modeTag}</span> ${chip(state.fighterA)} <span class="muted" style="margin:0 4px;">vs</span> ${chip(state.fighterB)}`;
     pill.classList.remove('hidden');
   }
 
@@ -305,7 +374,7 @@ window.VRApp = (function () {
     }
     updateBattlePill();
     if (autoJumpIfBoth && state.fighterA && state.fighterB) {
-      closeMobileSheet();
+      closeDetailModal();
       switchTab('battle');
       if (window.VRBattle) window.VRBattle.startBattle();
     }
@@ -319,27 +388,66 @@ window.VRApp = (function () {
       if (keyOf(state.fighterB) === keyOf(item)) state.fighterB = null;
     }
     updateBattlePill();
-    closeMobileSheet();
+    closeDetailModal();
     switchTab('battle');
   }
 
-  // ==================== MOBILE SHEET ====================
-  function openMobileSheet(title, html, bindFn) {
-    const backdrop = document.getElementById('mobile-sheet-backdrop');
-    document.getElementById('mobile-sheet-title').textContent = title;
-    const bodyEl = document.getElementById('mobile-sheet-body');
-    bodyEl.innerHTML = html;
-    bodyEl.scrollTop = 0;
-    if (bindFn) bindFn(bodyEl);
-    backdrop.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-  }
-
-  function closeMobileSheet() {
-    const backdrop = document.getElementById('mobile-sheet-backdrop');
-    if (!backdrop.classList.contains('hidden')) {
+  // ==================== UNIFIED BENTO DETAIL MODAL (ZERO DUAL SCROLLBARS) ====================
+  function closeDetailModal() {
+    const backdrop = document.getElementById('detail-modal-backdrop');
+    if (backdrop && !backdrop.classList.contains('hidden')) {
       backdrop.classList.add('hidden');
       document.body.style.overflow = '';
+    }
+    state.detailModal = null;
+    state.detailHistory = [];
+  }
+
+  function refreshOpenDetailModal() {
+    if (!state.detailModal) return;
+    if (state.detailModal.type === 'streamer') {
+      const r = computeDynamicRows().find(x => x.id === state.detailModal.key);
+      if (r) openStreamerDetailModal(r, { pushHistory: false, preserveScroll: true });
+    } else if (state.detailModal.type === 'user') {
+      const u = computeDynamicUsers().find(x => x.uid === state.detailModal.key);
+      if (u) openUserDetailModal(u, { pushHistory: false, preserveScroll: true });
+    }
+  }
+
+  function stepDetailModal(delta) {
+    if (!state.detailModal || !state.DATA) return;
+    if (state.detailModal.type === 'streamer') {
+      const list = computeDynamicRows().filter(matchesFilter);
+      const pool = list.length ? list : computeDynamicRows();
+      const idx = pool.findIndex(x => x.id === state.detailModal.key);
+      if (idx < 0) return;
+      const next = pool[idx + delta];
+      if (!next) return;
+      state.selectedId = next.id;
+      if (state.currentTab === 'leaderboard') renderLeaderboard();
+      openStreamerDetailModal(next, { pushHistory: false });
+    } else if (state.detailModal.type === 'user') {
+      const list = sortFilteredUsers(computeDynamicUsers().filter(matchesUserFilter));
+      const pool = list.length ? list : computeDynamicUsers();
+      const idx = pool.findIndex(x => x.uid === state.detailModal.key);
+      if (idx < 0) return;
+      const next = pool[idx + delta];
+      if (!next) return;
+      state.selectedUid = next.uid;
+      if (state.currentTab === 'users') renderUsersLeaderboard();
+      openUserDetailModal(next, { pushHistory: false });
+    }
+  }
+
+  function goBackDetailModal() {
+    if (!state.detailHistory.length) return;
+    const prev = state.detailHistory.pop();
+    if (prev.type === 'streamer') {
+      const r = computeDynamicRows().find(x => x.id === prev.key);
+      if (r) openStreamerDetailModal(r, { pushHistory: false });
+    } else if (prev.type === 'user') {
+      const u = computeDynamicUsers().find(x => x.uid === prev.key);
+      if (u) openUserDetailModal(u, { pushHistory: false });
     }
   }
 
@@ -379,52 +487,24 @@ window.VRApp = (function () {
     }
   }
 
-  async function jumpToUser(uid) {
+  async function jumpToUser(uid, pushHistory = false) {
     if (!state.DATA) return;
-    switchTab('users');
     await ensureAllUsersLoaded();
-    const pool = getUserPool();
-    const found = pool.find(u => u.uid === uid);
-    if (!found) return;
-    state.uFilter = 'all';
-    state.uSort = 'uai';
-    state.uThMin = 0;
-    state.uStreamerFilter = '';
-    state.uDisplayLimit = 100;
-    document.getElementById('user-streamer-filter').value = '';
-    document.querySelectorAll('.ufilter-btn').forEach(b => b.classList.toggle('active', b.dataset.ufilter === 'all'));
-    document.querySelectorAll('.usort-btn').forEach(b => b.classList.toggle('active', b.dataset.usort === 'uai'));
-    document.querySelectorAll('.uthmin-btn').forEach(b => b.classList.toggle('active', b.dataset.uthmin === '0'));
     const dynRows = computeDynamicUsers();
-    const pos = dynRows.findIndex(u => u.uid === uid);
-    if (pos >= 100) {
-      state.uSearchQuery = found.name;
-      document.getElementById('user-search-input').value = found.name;
-    } else {
-      state.uSearchQuery = '';
-      document.getElementById('user-search-input').value = '';
-    }
-    state.selectedUid = uid;
-    renderUsersLeaderboard();
     const targetUser = dynRows.find(u => u.uid === uid);
-    if (targetUser) renderUserDetail(targetUser, isCompactViewport());
-    if (!isCompactViewport()) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!targetUser) return;
+    state.selectedUid = uid;
+    if (state.currentTab === 'users') renderUsersLeaderboard();
+    openUserDetailModal(targetUser, { pushHistory: pushHistory || Boolean(state.detailModal) });
   }
 
-  function jumpToStreamer(sid) {
+  function jumpToStreamer(sid, pushHistory = false) {
     if (!state.DATA || !state.DATA.rankings) return;
-    const found = state.DATA.rankings.find(r => r.id === sid);
-    if (!found) return;
-    state.activeFilter = 'all';
-    state.searchQuery = '';
-    document.getElementById('search-input').value = '';
-    document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
-    state.selectedId = sid;
-    switchTab('leaderboard');
-    renderLeaderboard();
     const targetRow = computeDynamicRows().find(r => r.id === sid);
-    if (targetRow) renderDetail(targetRow, isCompactViewport());
-    if (!isCompactViewport()) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!targetRow) return;
+    state.selectedId = sid;
+    if (state.currentTab === 'leaderboard') renderLeaderboard();
+    openStreamerDetailModal(targetRow, { pushHistory: pushHistory || Boolean(state.detailModal) });
   }
 
   // ==================== SVG CHARTS ====================
@@ -597,8 +677,12 @@ window.VRApp = (function () {
         <div class="stack-sm" style="flex:1;min-width:0;gap:4px;">
           ${prefs.slice(0, 5).map((p, i) => `
             <div class="between xs">
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b style="color:${CHART_COLORS[i % CHART_COLORS.length]};">●</b> ${esc(p.id)}</span>
-              <span class="mono" style="font-weight:600;">${p.pct}%</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;">
+                <b style="color:${CHART_COLORS[i % CHART_COLORS.length]};">●</b>
+                ${renderStreamerAvatarHtml(p.id, 18)}
+                <span style="overflow:hidden;text-overflow:ellipsis;">${esc(p.id)}</span>
+              </span>
+              <span class="mono" style="font-weight:600;flex-shrink:0;">${p.pct}%</span>
             </div>
           `).join('')}
         </div>
@@ -703,11 +787,11 @@ window.VRApp = (function () {
     document.getElementById('kpi-uv').textContent = (c.unique_active_uids || 0).toLocaleString();
     document.getElementById('kpi-uv-sub').textContent = `总浏览 ${viewsWan} 万次`;
     if (top1) {
-      document.getElementById('kpi-top1').textContent = `${top1.id} ${top1.dhi.toFixed(0)}`;
+      document.getElementById('kpi-top1').innerHTML = `<span style="display:inline-flex;align-items:center;gap:7px;">${renderStreamerAvatarHtml(top1.id, 26, 'var(--c1)')}<span>${esc(top1.id)} ${top1.dhi.toFixed(0)}</span></span>`;
       document.getElementById('kpi-top1-sub').textContent = `${top1Share}% 活跃吧友参与 · ρ=${(D.validation.spearman_dhi_vs_entropy_top40 || 0).toFixed(3)}`;
     }
     if (topU) {
-      document.getElementById('kpi-topu').textContent = `${topU.name.slice(0, 8)} ${topU.uai.toFixed(1)}`;
+      document.getElementById('kpi-topu').innerHTML = `<span style="display:inline-flex;align-items:center;gap:7px;">${renderAvatarHtml(topU.uid, topU.name, 26)}<span>${esc(topU.name.slice(0, 8))} ${topU.uai.toFixed(1)}</span></span>`;
       document.getElementById('kpi-topu-sub').textContent = `${topU.th}帖 / ${topU.fl + topU.lz}回 · 偏${topU.topS}(${topU.topP}%)`;
     }
 
@@ -776,7 +860,7 @@ window.VRApp = (function () {
     const cWall = document.getElementById('rank-card-wall');
     const tWrap = document.getElementById('rank-table-wrap');
     const mStatus = document.getElementById('rank-mobile-status');
-    if (mStatus) mStatus.textContent = `命中 ${filtered.length} 位主播 · 点击任意行看雷达图、原帖与热衷吧友`;
+    if (mStatus) mStatus.textContent = `命中 ${filtered.length} 位主播 · 点击任意主播展开全景详情弹窗（支持 ◀ ▶ 键快速翻页）`;
 
     const isWall = state.sView === 'cards';
     tWrap.classList.toggle('hidden', isWall);
@@ -789,7 +873,7 @@ window.VRApp = (function () {
     const prevWall = captureFLIP(cWall, '.wall-card[data-id]', 'data-id');
 
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px 12px;">未找到匹配的主播</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:24px 12px;">未找到匹配的主播</td></tr>`;
       mList.innerHTML = `<div class="muted xs" style="text-align:center;padding:24px 12px;">未找到匹配的主播</div>`;
       cWall.innerHTML = `<div class="muted xs" style="text-align:center;padding:24px 12px;grid-column:1/-1;">未找到匹配的主播</div>`;
       return;
@@ -805,18 +889,30 @@ window.VRApp = (function () {
       const stBadge = r.st !== '现役' ? ` <span class="badge" style="padding:1px 6px;font-size:11px;color:var(--muted);">${esc(r.st.slice(0, 2))}</span>` : '';
       const col = tierColor(r.dyn);
       const selCls = r.id === state.selectedId ? 'selected' : '';
+      const topFan = r.fans && r.fans[0];
+      const topFanCell = topFan
+        ? `<div style="display:inline-flex;align-items:center;gap:6px;max-width:168px;">${renderAvatarHtml(topFan.uid, topFan.name, 20)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(topFan.name)}</span><span class="mono muted" style="font-size:11px;">${topFan.focus}%</span></div>`
+        : `<span class="muted">—</span>`;
 
       tableRowsHtml.push(`
         <tr data-id="${esc(r.id)}" class="${selCls}">
           <td class="mono"><strong>${r.dynRk}</strong> <span class="xs">${deltaHtml}</span></td>
-          <td><strong>${esc(r.id)}</strong>${stBadge}</td>
+          <td>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${renderStreamerAvatarHtml(r.id, 28, r.dynRk <= 3 ? 'var(--gold)' : '')}
+              <div>
+                <strong>${esc(r.id)}</strong>${stBadge}
+              </div>
+            </div>
+          </td>
           <td class="muted">${esc(r.gen)}</td>
           <td><div style="display:flex;align-items:center;gap:8px;"><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, r.dyn)}%;background:${col}"></div></div><span class="mono" style="font-weight:700;width:40px;text-align:right;">${r.dyn.toFixed(1)}</span></div></td>
           <td class="num mono">${r.op}</td>
           <td class="num mono">${r.rm.toLocaleString()}</td>
           <td class="num mono">${r.uv.toLocaleString()}</td>
           <td class="num mono" ${trStyle}>${r.tr7.toFixed(2)}×</td>
-          <td class="muted">${esc(r.pat)}</td>
+          <td>${topFanCell}</td>
+          <td class="muted">${esc(r.pat)} <span style="opacity:0.55;margin-left:4px;">›</span></td>
         </tr>
       `);
 
@@ -826,6 +922,7 @@ window.VRApp = (function () {
             <div class="m-row-title">
               <span class="m-rk mono">${r.dynRk}</span>
               <span class="m-delta mono">${deltaHtml}</span>
+              ${renderStreamerAvatarHtml(r.id, 28, r.dynRk <= 3 ? 'var(--gold)' : '')}
               <strong class="m-name">${esc(r.id)}</strong>
               <span class="m-gen">${esc(r.gen)}</span>
               ${stBadge}
@@ -839,19 +936,21 @@ window.VRApp = (function () {
             <span>UV <b class="mono">${r.uv.toLocaleString()}</b></span>
             <span ${trStyle}>7日 <b class="mono">${r.tr7.toFixed(2)}×</b></span>
           </div>
-          <div class="m-row-foot"><span class="m-tag">${esc(r.pat)}</span><span class="muted">雷达图 / 热衷吧友 →</span></div>
+          <div class="m-row-foot"><span class="m-tag">${esc(r.pat)}</span><span class="muted">全景详情 / 热衷吧友 →</span></div>
         </div>
       `);
 
       wallCardsHtml.push(`
         <div class="wall-card ${selCls}" data-id="${esc(r.id)}">
-          <div class="between">
-            <div class="row" style="gap:6px;flex-wrap:nowrap;min-width:0;">
-              <span class="mono xs muted" style="font-weight:700;">#${r.dynRk}</span>
-              <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.id)}</strong>
-              <span class="m-gen">${esc(r.gen)}</span>
+          <div class="between" style="flex-wrap:nowrap;">
+            <div class="row" style="gap:8px;flex-wrap:nowrap;min-width:0;">
+              ${renderStreamerAvatarHtml(r.id, 38, r.dynRk <= 3 ? 'var(--gold)' : col)}
+              <div style="min-width:0;">
+                <div style="font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.id)}</div>
+                <div class="xs muted mono">#${r.dynRk} · ${esc(r.gen)}</div>
+              </div>
             </div>
-            <span class="mono" style="font-size:16px;font-weight:700;color:${col};">${r.dyn.toFixed(1)}</span>
+            <span class="mono" style="font-size:17px;font-weight:700;color:${col};flex-shrink:0;">${r.dyn.toFixed(1)}</span>
           </div>
           <div class="bar-track-sm"><div class="bar-fill" style="width:${Math.min(100, r.dyn)}%;background:${col}"></div></div>
           <div class="xs muted mono">主帖 ${r.op} · 提及 ${r.rm} · UV ${r.uv}</div>
@@ -873,145 +972,193 @@ window.VRApp = (function () {
 
     const onPick = id => {
       state.selectedId = id;
-      renderLeaderboard();
-      const picked = rows.find(x => x.id === state.selectedId) || rows[0];
-      if (picked) renderDetail(picked, isCompactViewport());
+      tbody.querySelectorAll('tr[data-id]').forEach(tr => tr.classList.toggle('selected', tr.dataset.id === id));
+      mList.querySelectorAll('.m-row[data-id]').forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+      cWall.querySelectorAll('.wall-card[data-id]').forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+      const picked = rows.find(x => x.id === id);
+      if (picked) openStreamerDetailModal(picked, { pushHistory: false });
     };
     tbody.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => onPick(tr.dataset.id)));
     mList.querySelectorAll('.m-row[data-id]').forEach(card => card.addEventListener('click', () => onPick(card.dataset.id)));
     cWall.querySelectorAll('.wall-card[data-id]').forEach(card => card.addEventListener('click', () => onPick(card.dataset.id)));
-
-    const current = rows.find(x => x.id === state.selectedId) || filtered[0] || rows[0];
-    if (current) renderDetail(current, false);
   }
 
-  function renderDetail(r, openSheet = false) {
-    const el = document.getElementById('detail-content');
+  function openStreamerDetailModal(r, opts = {}) {
+    if (opts.pushHistory && state.detailModal && (state.detailModal.type !== 'streamer' || state.detailModal.key !== r.id)) {
+      state.detailHistory.push({ ...state.detailModal });
+    }
+    state.detailModal = { type: 'streamer', key: r.id };
+
+    const list = computeDynamicRows().filter(matchesFilter);
+    const pool = list.length ? list : computeDynamicRows();
+    const curIdx = pool.findIndex(x => x.id === r.id);
+    const hasPrev = curIdx > 0;
+    const hasNext = curIdx >= 0 && curIdx + 1 < pool.length;
+
+    const topbar = document.getElementById('detail-modal-topbar');
+    const bodyEl = document.getElementById('detail-modal-body');
+    const prevScroll = opts.preserveScroll ? bodyEl.scrollTop : 0;
+
+    const biliBtn = r.mid
+      ? `<a href="https://space.bilibili.com/${r.mid}" target="_blank" rel="noopener noreferrer" class="btn btn-sm" title="打开 B 站主页">📺 B站主页</a>`
+      : '';
+    const backBtn = state.detailHistory.length
+      ? `<button id="dm-back-btn" class="btn btn-sm" title="返回上一位详情">← 返回</button>`
+      : '';
+
+    topbar.innerHTML = `
+      <div class="row" style="gap:10px;flex-wrap:nowrap;min-width:0;flex:1;">
+        ${backBtn}
+        ${renderStreamerAvatarHtml(r.id, 50, tierColor(r.dyn))}
+        <div style="min-width:0;">
+          <div class="row" style="gap:6px;">
+            <strong style="font-size:18px;">${esc(r.id)}</strong>
+            <span class="xs muted">${esc(r.en)}</span>
+            <span class="badge">${esc(r.gen)} · ${esc(r.st)}</span>
+          </div>
+          <div class="xs muted" style="margin-top:2px;">
+            ${esc(r.pat)} · VR-DHI <b class="mono" style="color:${tierColor(r.dyn)};font-size:13.5px;">${r.dyn.toFixed(2)}</b>
+            <span class="mono">（当前 #${r.dynRk} · 朴素 #${r.rn}）</span>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="gap:6px;">
+        <button id="dm-prev-btn" class="btn btn-sm" ${hasPrev ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} title="上一名 (← 键)">◀ 上一名</button>
+        <button id="dm-next-btn" class="btn btn-sm" ${hasNext ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} title="下一名 (→ 键)">下一名 ▶</button>
+        ${biliBtn}
+        <button class="btn btn-sm streamer-pk-btn">⚔️ 去斗虫</button>
+        <button class="btn btn-sm btn-primary streamer-png-btn">📤 导出主播卡</button>
+        <button id="dm-close-btn" class="btn btn-sm" title="关闭 (ESC)">✕</button>
+      </div>
+    `;
+
     const radarHtml = renderRadarSVG(r.s, DIM_NAMES, 'var(--c1)', state.weights);
     const fans = r.fans || [];
     const maxFanSc = fans.length ? Math.max(...fans.map(f => f.sc), 1) : 1;
     const fansHtml = fans.length
       ? fans.map((f, idx) => {
           const focusCol = f.focus >= 60 ? 'var(--c1)' : f.focus >= 35 ? 'var(--c3)' : 'var(--muted)';
-          const uaiTag = f.u_rk > 0 ? `<span class="muted mono" style="font-size:11px;">全吧#${f.u_rk}</span>` : '';
+          const uaiTag = f.u_rk > 0 ? `<span class="muted mono" style="font-size:10.5px;">#${f.u_rk}</span>` : '';
           return `
-            <div class="fan-row clickable" data-fuid="${f.uid}" title="点击跳转到活跃吧友榜查看完整画像">
+            <div class="fan-row clickable" data-fuid="${f.uid}" title="点击直接查看这位吧友完整画像">
               <div class="between xs">
                 <div class="row" style="gap:6px;flex-wrap:nowrap;min-width:0;">
                   <span class="mono muted" style="font-weight:700;width:14px;">${idx + 1}.</span>
                   ${renderAvatarHtml(f.uid, f.name, 22)}
                   <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.name)}</strong>
-                  ${f.lvl ? `<span class="muted mono" style="font-size:11px;">Lv.${f.lvl}</span>` : ''}
+                  ${f.lvl ? `<span class="muted mono" style="font-size:10.5px;">Lv.${f.lvl}</span>` : ''}
                   ${uaiTag}
                 </div>
                 <div class="row" style="gap:5px;flex-shrink:0;">
                   <span class="mono" style="font-weight:700;color:var(--c1);">${f.sc.toFixed(1)}分</span>
-                  <span class="mono" style="font-size:11px;color:${focusCol};font-weight:600;">专注${f.focus}%</span>
+                  <span class="mono" style="font-size:10.5px;color:${focusCol};font-weight:600;">专注${f.focus}%</span>
                 </div>
               </div>
-              <div class="bar-track-sm" style="margin:5px 0 4px;"><div class="bar-fill" style="width:${(100 * f.sc / maxFanSc).toFixed(1)}%;background:${idx === 0 ? 'var(--c1)' : 'var(--c2)'}"></div></div>
-              <div class="xs muted mono">专帖 ${f.op} · 显提及 ${f.exp} · 隐参与 ${f.imp} · 活跃 ${f.days}天 · 看画像 →</div>
+              <div class="bar-track-sm" style="margin:4px 0 3px;"><div class="bar-fill" style="width:${(100 * f.sc / maxFanSc).toFixed(1)}%;background:${idx === 0 ? 'var(--c1)' : 'var(--c2)'}"></div></div>
+              <div class="xs muted mono" style="font-size:11px;">专帖 ${f.op} · 显提及 ${f.exp} · 隐参与 ${f.imp} · 活跃 ${f.days}天 →</div>
             </div>
           `;
         }).join('')
       : `<div class="xs muted">近30天讨论样本较少，暂无显著高频热衷用户</div>`;
 
-    const hotHtml = renderHotThreadsHtml(r.hot, '近30天以跨帖提及为主，无高回复单主角专帖', 3);
     const coHtml = r.co.length
-      ? r.co.map(([name, cnt]) => `<span class="badge badge-link co-jump" data-sid="${esc(name)}">${esc(name)} <span class="mono" style="margin-left:4px;opacity:0.75;">${cnt}</span></span>`).join('')
+      ? r.co.map(([name, cnt]) => `<span class="badge badge-link co-jump" data-sid="${esc(name)}" style="padding:3px 9px 3px 4px;">${renderStreamerAvatarHtml(name, 20)}<span>${esc(name)}</span><span class="mono" style="margin-left:3px;opacity:0.75;">${cnt}</span></span>`).join('')
       : `<span class="xs muted">无显著共现</span>`;
 
-    const detailHtml = `
-      <div class="detail-head-sticky">
-        <div class="between" style="align-items:flex-start;">
-          <div style="min-width:0;">
-            <div class="row" style="gap:6px;">
-              <strong style="font-size:18px;">${esc(r.id)}</strong>
-              <span class="xs muted">${esc(r.en)}</span>
-            </div>
-            <div class="xs muted" style="margin-top:2px;">${esc(r.gen)} · ${esc(r.st)} · ${esc(r.pat)}</div>
-            <div class="row" style="gap:6px;margin-top:8px;">
-              <button class="btn btn-sm streamer-pk-btn">⚔️ 去斗虫</button>
-              <button class="btn btn-sm streamer-png-btn">📤 导出主播卡</button>
-            </div>
-          </div>
-          <div style="text-align:right;flex-shrink:0;">
-            <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(r.dyn)}">${r.dyn.toFixed(2)}</div>
-            <div class="xs muted">当前 #${r.dynRk}（朴素 #${r.rn}）</div>
-          </div>
-        </div>
+    const hotList = r.hot || [];
+    const hotGridHtml = hotList.length
+      ? `<div class="bento-two-sub">${hotList.map(h => {
+          const url = h.tid ? `https://tieba.baidu.com/p/${h.tid}` : '';
+          const titleHtml = url
+            ? `<a href="${url}" target="_blank" rel="noopener noreferrer" class="thread-link xs" style="font-weight:500;">${esc(h.t)} <span class="muted" style="font-size:11px;">↗</span></a>`
+            : `<div class="xs" style="font-weight:500;">${esc(h.t)}</div>`;
+          return `<div class="sub-box">${titleHtml}<div class="xs muted mono" style="margin-top:3px;">${h.d} · ${h.r} 回复 · ${h.v.toLocaleString()} 浏览</div></div>`;
+        }).join('')}</div>`
+      : `<div class="xs muted">近30天以跨帖提及为主，无高回复单主角专帖</div>`;
+
+    bodyEl.innerHTML = `
+      <div class="bento-kpi-strip" style="text-align:center;">
+        <div class="sub-box"><div class="xs muted">主帖数</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${r.op}</div></div>
+        <div class="sub-box"><div class="xs muted">回复提及</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${r.rm.toLocaleString()}</div></div>
+        <div class="sub-box"><div class="xs muted">独立 UV</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${r.uv.toLocaleString()}</div></div>
+        <div class="sub-box"><div class="xs muted">头号作者占比</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;color:${r.topA >= 25 ? 'var(--warning)' : 'var(--fg)'}">${r.topA}%</div></div>
+        <div class="sub-box"><div class="xs muted">峰值单日</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${r.pkDay} (${r.pkPct}%)</div></div>
+        <div class="sub-box"><div class="xs muted">活跃天 / 7日势</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${r.days}天 · ${r.tr7.toFixed(2)}×</div></div>
       </div>
 
-      <div class="detail-body-pad stack-md">
-        <div class="mini-grid" style="text-align:center;">
-          <div class="sub-box"><div class="xs muted">头号作者占比</div><div class="mono" style="font-weight:700;margin-top:2px;color:${r.topA >= 25 ? 'var(--warning)' : 'var(--fg)'}">${r.topA}%</div></div>
-          <div class="sub-box"><div class="xs muted">峰值单日</div><div class="mono" style="font-weight:700;margin-top:2px;">${r.pkDay} (${r.pkPct}%)</div></div>
-          <div class="sub-box"><div class="xs muted">活跃天数</div><div class="mono" style="font-weight:700;margin-top:2px;">${r.days}/30天</div></div>
+      <div class="bento-grid">
+        <!-- Left Column: Radar + Source Composition + Co-mentions -->
+        <div class="stack-md">
+          <div class="bento-card">
+            <div class="between xs"><span style="font-weight:600;">五维分项雷达图（0–100）</span><span class="muted">悬浮节点看权重</span></div>
+            ${radarHtml}
+          </div>
+
+          <div class="bento-card">
+            <div class="between xs"><span style="font-weight:600;">讨论来源结构（专帖 vs 合帖 vs 回复提及）</span><span class="muted mono">总计 ${(r.op + r.rm).toLocaleString()}</span></div>
+            ${renderCompositionBarHtml([
+              { label: '单主角专帖', val: r.solo, color: 'var(--c1)' },
+              { label: '多主角合帖', val: Math.max(0, r.op - r.solo), color: 'var(--c3)' },
+              { label: '回复提及', val: r.rm, color: 'var(--c2)' },
+            ])}
+            <div class="divider stack-sm" style="padding-top:10px;">
+              <div class="xs" style="font-weight:600;">同帖/同楼高频共现主播</div>
+              <div class="row">${coHtml}</div>
+            </div>
+          </div>
         </div>
 
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">五维分项雷达图（0–100）</span><span class="muted">悬浮节点看权重</span></div>
-          ${radarHtml}
-        </div>
-
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">最热衷发言吧友 TOP ${fans.length}</span><span class="muted">按亲和热衷分排序</span></div>
+        <!-- Right Column: Top 8 Dedicated Fans -->
+        <div class="bento-card">
+          <div class="between xs"><span style="font-weight:600;">最热衷发言吧友 TOP ${fans.length}</span><span class="muted">点击直接切换看该吧友画像</span></div>
           <div class="stack-sm">${fansHtml}</div>
         </div>
 
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">讨论来源结构（专帖 vs 合帖 vs 跨帖提及）</span><span class="muted mono">总计 ${(r.op + r.rm).toLocaleString()}</span></div>
-          ${renderCompositionBarHtml([
-            { label: '单主角专帖', val: r.solo, color: 'var(--c1)' },
-            { label: '多主角合帖', val: Math.max(0, r.op - r.solo), color: 'var(--c3)' },
-            { label: '回复提及', val: r.rm, color: 'var(--c2)' },
-          ])}
+        <!-- Full-Width Bottom Row 1: 30-Day Sparkline + 7-Col Calendar Heatmap Side by Side -->
+        <div class="bento-card bento-span-2">
+          <div class="between xs"><span style="font-weight:600;">30 天每日讨论走势与热度日历</span><span class="muted mono">近7日势头 ${r.tr7.toFixed(2)}× · 活跃 ${r.days}/30 天</span></div>
+          <div class="bento-grid" style="align-items:center;">
+            <div class="sub-box">${renderSparklineSVG(r.daily, 'var(--c1)')}</div>
+            <div>${renderCalendarHeatmapHtml(r.daily, '37, 99, 235')}</div>
+          </div>
         </div>
 
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">30 天每日讨论走势与热度日历</span><span class="muted mono">近7日势头 ${r.tr7.toFixed(2)}×</span></div>
-          ${renderSparklineSVG(r.daily, 'var(--c1)')}
-          ${renderCalendarHeatmapHtml(r.daily, '37, 99, 235')}
-        </div>
-
-        <div class="stack-sm">
-          <div class="xs" style="font-weight:600;">同帖/同楼高频共现主播</div>
-          <div class="row">${coHtml}</div>
-        </div>
-
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">近30天代表性高热主帖</span><span class="muted">点击直达贴吧原帖 ↗</span></div>
-          <div class="stack-sm">${hotHtml}</div>
+        <!-- Full-Width Bottom Row 2: Top 6 Hot Threads in 2 Columns -->
+        <div class="bento-card bento-span-2">
+          <div class="between xs"><span style="font-weight:600;">近30天代表性高热主帖（共 ${hotList.length} 条）</span><span class="muted">点击直达贴吧原帖 ↗</span></div>
+          ${hotGridHtml}
         </div>
       </div>
     `;
 
-    const bindEvents = container => {
-      container.querySelectorAll('.fan-row.clickable').forEach(row => {
-        row.addEventListener('click', () => {
-          const uid = Number(row.dataset.fuid);
-          if (uid) jumpToUser(uid);
-        });
-      });
-      container.querySelectorAll('.co-jump').forEach(chip => {
-        chip.addEventListener('click', () => jumpToStreamer(chip.dataset.sid));
-      });
-      const pkBtn = container.querySelector('.streamer-pk-btn');
-      if (pkBtn) pkBtn.addEventListener('click', () => sendToBattleAsA('streamers', r));
-      const pngBtn = container.querySelector('.streamer-png-btn');
-      if (pngBtn) pngBtn.addEventListener('click', () => { if (window.VRPng) window.VRPng.exportStreamerCard(r); });
-      bindHotMoreButtons(container);
-    };
+    // Bind Topbar & Body events
+    const closeBtn = document.getElementById('dm-close-btn');
+    if (closeBtn) closeBtn.addEventListener('click', closeDetailModal);
+    const backEl = document.getElementById('dm-back-btn');
+    if (backEl) backEl.addEventListener('click', goBackDetailModal);
+    const prevEl = document.getElementById('dm-prev-btn');
+    if (prevEl && hasPrev) prevEl.addEventListener('click', () => stepDetailModal(-1));
+    const nextEl = document.getElementById('dm-next-btn');
+    if (nextEl && hasNext) nextEl.addEventListener('click', () => stepDetailModal(1));
+    const pkBtn = topbar.querySelector('.streamer-pk-btn');
+    if (pkBtn) pkBtn.addEventListener('click', () => sendToBattleAsA('streamers', r));
+    const pngBtn = topbar.querySelector('.streamer-png-btn');
+    if (pngBtn) pngBtn.addEventListener('click', () => { if (window.VRPng) window.VRPng.exportStreamerCard(r); });
 
-    const prevSid = el.dataset.curSid;
-    el.innerHTML = detailHtml;
-    el.dataset.curSid = r.id;
-    bindEvents(el);
-    if (prevSid !== r.id) {
-      const aside = document.getElementById('streamer-detail-aside');
-      if (aside) aside.scrollTop = 0;
-    }
-    if (openSheet) openMobileSheet(`${r.id} · 主播热度详情`, detailHtml, bindEvents);
+    bodyEl.querySelectorAll('.fan-row.clickable').forEach(row => {
+      row.addEventListener('click', () => {
+        const uid = Number(row.dataset.fuid);
+        if (uid) jumpToUser(uid, true);
+      });
+    });
+    bodyEl.querySelectorAll('.co-jump').forEach(chip => {
+      chip.addEventListener('click', () => jumpToStreamer(chip.dataset.sid, true));
+    });
+
+    const backdrop = document.getElementById('detail-modal-backdrop');
+    backdrop.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    bodyEl.scrollTop = prevScroll;
   }
 
   // ==================== ACTIVE USERS LEADERBOARD (VR-UAI) ====================
@@ -1116,7 +1263,10 @@ window.VRApp = (function () {
         const deltaHtml = delta > 0 ? `<span style="color:var(--success)">+${delta}</span>` : delta < 0 ? `<span style="color:var(--error)">${delta}</span>` : `<span class="muted">0</span>`;
         const focusCol = u.topP >= 60 ? 'var(--c1)' : u.topP >= 35 ? 'var(--c3)' : 'var(--muted)';
         const prefDisp = u.topP > 0
-          ? `<span style="font-weight:600;">${esc(u.topS)}</span><span class="mono xs" style="margin-left:4px;color:${focusCol};">${u.topP}%</span>`
+          ? `<span style="display:inline-flex;align-items:center;gap:5px;vertical-align:middle;">${renderStreamerAvatarHtml(u.topS, 20)}<span style="font-weight:600;">${esc(u.topS)}</span><span class="mono xs" style="color:${focusCol};">${u.topP}%</span></span>`
+          : `<span class="muted">${esc(u.topS)}</span>`;
+        const prefDispSm = u.topP > 0
+          ? `<span style="display:inline-flex;align-items:center;gap:4px;vertical-align:middle;">${renderStreamerAvatarHtml(u.topS, 17)}<span style="font-weight:600;">${esc(u.topS)}</span><span class="mono xs" style="color:${focusCol};">${u.topP}%</span></span>`
           : `<span class="muted">${esc(u.topS)}</span>`;
         const col = tierColor(u.dyn);
         const selCls = u.uid === state.selectedUid ? 'selected' : '';
@@ -1129,7 +1279,7 @@ window.VRApp = (function () {
             <td class="mono"><strong>${displayRk}</strong> <span class="xs">${deltaHtml}</span></td>
             <td>
               <div style="display:flex;align-items:center;gap:7px;">
-                ${renderAvatarHtml(u.uid, u.name, 24)}
+                ${renderAvatarHtml(u.uid, u.name, 26)}
                 <strong>${esc(u.name)}</strong>
                 ${u.lvl ? `<span class="muted mono" style="font-size:11px;">Lv.${u.lvl}</span>` : ''}
               </div>
@@ -1145,7 +1295,7 @@ window.VRApp = (function () {
             <td class="num mono">${u.tids}</td>
             <td class="num mono">${u.agR.toLocaleString()}</td>
             <td>${prefDisp}</td>
-            <td class="muted">${esc(u.pType)}</td>
+            <td class="muted">${esc(u.pType)} <span style="opacity:0.55;margin-left:4px;">›</span></td>
           </tr>
         `);
 
@@ -1154,7 +1304,7 @@ window.VRApp = (function () {
             <div class="m-row-top">
               <div class="m-row-title">
                 <span class="m-rk mono">${displayRk}</span>
-                ${renderAvatarHtml(u.uid, u.name, 24)}
+                ${renderAvatarHtml(u.uid, u.name, 26)}
                 <strong class="m-name">${esc(u.name)}</strong>
                 ${u.lvl ? `<span class="m-gen mono">Lv.${u.lvl}</span>` : ''}
               </div>
@@ -1168,7 +1318,7 @@ window.VRApp = (function () {
               <span>获赞 <b class="mono">${u.agR.toLocaleString()}</b></span>
             </div>
             <div class="m-row-foot">
-              <span><span class="muted">主推</span> ${prefDisp}</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span class="muted">主推</span> ${prefDispSm}</span>
               ${tierChip}
             </div>
           </div>
@@ -1178,7 +1328,7 @@ window.VRApp = (function () {
           <div class="wall-card ${selCls}" data-uid="${u.uid}">
             <div class="between" style="flex-wrap:nowrap;">
               <div class="row" style="gap:7px;flex-wrap:nowrap;min-width:0;">
-                ${renderAvatarHtml(u.uid, u.name, 34)}
+                ${renderAvatarHtml(u.uid, u.name, 36)}
                 <div style="min-width:0;">
                   <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(u.name)}</div>
                   <div class="xs muted mono">#${displayRk} · Lv.${u.lvl || 0}</div>
@@ -1191,7 +1341,7 @@ window.VRApp = (function () {
             <div class="between xs">${tierChip}<span class="muted">${esc(u.pType.slice(0, 4))}</span></div>
             <div class="bar-track-sm"><div class="bar-fill" style="width:${Math.min(100, u.dyn)}%;background:${col}"></div></div>
             <div class="xs muted mono">${u.th}帖 · ${repTot}回 · 跨${u.tids}帖 · ${u.agR}赞</div>
-            <div class="xs"><span class="muted">主推：</span>${prefDisp}</div>
+            <div class="xs" style="display:flex;align-items:center;gap:4px;"><span class="muted">主推：</span>${prefDispSm}</div>
           </div>
         `);
       });
@@ -1215,132 +1365,172 @@ window.VRApp = (function () {
 
     const onPickUser = uid => {
       state.selectedUid = uid;
-      renderUsersLeaderboard();
-      const chosen = rows.find(x => x.uid === state.selectedUid) || visible[0] || rows[0];
-      if (chosen) renderUserDetail(chosen, isCompactViewport());
+      tbody.querySelectorAll('tr[data-uid]').forEach(tr => tr.classList.toggle('selected', Number(tr.dataset.uid) === uid));
+      mList.querySelectorAll('.m-row[data-uid]').forEach(c => c.classList.toggle('selected', Number(c.dataset.uid) === uid));
+      cWall.querySelectorAll('.wall-card[data-uid]').forEach(c => c.classList.toggle('selected', Number(c.dataset.uid) === uid));
+      const chosen = rows.find(x => x.uid === uid);
+      if (chosen) openUserDetailModal(chosen, { pushHistory: false });
     };
     tbody.querySelectorAll('tr[data-uid]').forEach(tr => tr.addEventListener('click', () => onPickUser(Number(tr.dataset.uid))));
     mList.querySelectorAll('.m-row[data-uid]').forEach(card => card.addEventListener('click', () => onPickUser(Number(card.dataset.uid))));
     cWall.querySelectorAll('.wall-card[data-uid]').forEach(card => card.addEventListener('click', () => onPickUser(Number(card.dataset.uid))));
-
-    const current = filtered.find(x => x.uid === state.selectedUid) || visible[0] || rows.find(x => x.uid === state.selectedUid) || rows[0];
-    if (current) renderUserDetail(current, false);
   }
 
-  function renderUserDetail(u, openSheet = false) {
-    const el = document.getElementById('user-detail-content');
-    const uRadarHtml = renderRadarSVG(u.s, UDIM_NAMES, 'var(--c3)', state.uWeights);
+  function openUserDetailModal(u, opts = {}) {
+    if (opts.pushHistory && state.detailModal && (state.detailModal.type !== 'user' || state.detailModal.key !== u.uid)) {
+      state.detailHistory.push({ ...state.detailModal });
+    }
+    state.detailModal = { type: 'user', key: u.uid };
+
+    const list = sortFilteredUsers(computeDynamicUsers().filter(matchesUserFilter));
+    const pool = list.length ? list : computeDynamicUsers();
+    const curIdx = pool.findIndex(x => x.uid === u.uid);
+    const hasPrev = curIdx > 0;
+    const hasNext = curIdx >= 0 && curIdx + 1 < pool.length;
+
+    const topbar = document.getElementById('detail-modal-topbar');
+    const bodyEl = document.getElementById('detail-modal-body');
+    const prevScroll = opts.preserveScroll ? bodyEl.scrollTop : 0;
+
     const tier = getUserTier(u);
+    const backBtn = state.detailHistory.length
+      ? `<button id="dm-back-btn" class="btn btn-sm" title="返回上一位详情">← 返回</button>`
+      : '';
+
+    topbar.innerHTML = `
+      <div class="row" style="gap:10px;flex-wrap:nowrap;min-width:0;flex:1;">
+        ${backBtn}
+        ${renderAvatarHtml(u.uid, u.name, 50)}
+        <div style="min-width:0;">
+          <div class="row" style="gap:6px;">
+            <strong style="font-size:17px;word-break:break-all;">${esc(u.name)}</strong>
+            ${u.lvl ? `<span class="badge mono">Lv.${u.lvl}</span>` : ''}
+            <span class="badge" style="color:${tier.color};background:${tier.bg};font-weight:600;">${tier.icon} ${tier.label}</span>
+          </div>
+          <div class="xs muted" style="margin-top:2px;">
+            超过 <b class="mono" style="color:var(--fg);">${tier.pctBeat.toFixed(1)}%</b> 吧友 · ${esc(u.role)} · ${esc(u.pType)} ·
+            VR-UAI <b class="mono" style="color:${tierColor(u.dyn)};font-size:13.5px;">${u.dyn.toFixed(2)}</b>
+            <span class="mono">(#${u.dynRk} · 发言#${u.rn} · UID:${u.uid})</span>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="gap:6px;">
+        <button id="dm-prev-btn" class="btn btn-sm" ${hasPrev ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} title="上一名 (← 键)">◀ 上一名</button>
+        <button id="dm-next-btn" class="btn btn-sm" ${hasNext ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} title="下一名 (→ 键)">下一名 ▶</button>
+        <button class="btn btn-sm user-pk-btn">⚔️ 去斗虫</button>
+        <button class="btn btn-sm btn-primary user-png-btn">📤 导出完整战报图</button>
+        <button id="dm-close-btn" class="btn btn-sm" title="关闭 (ESC)">✕</button>
+      </div>
+    `;
+
+    const uRadarHtml = renderRadarSVG(u.s, UDIM_NAMES, 'var(--c3)', state.uWeights);
     const prefs = u.prefs || [];
     const prefsHtml = prefs.length
       ? prefs.map((p, i) => `
-          <div class="fan-row clickable pref-jump" data-sid="${esc(p.id)}" title="点击跳转到主播榜查看 ${esc(p.id)}">
+          <div class="fan-row clickable pref-jump" data-sid="${esc(p.id)}" title="点击直接查看 ${esc(p.id)} 完整详情">
             <div class="between xs">
-              <strong>${esc(p.id)}</strong>
+              <div class="row" style="gap:7px;flex-wrap:nowrap;min-width:0;">
+                ${renderStreamerAvatarHtml(p.id, 24)}
+                <strong>${esc(p.id)}</strong>
+              </div>
               <span class="mono" style="font-weight:700;color:${CHART_COLORS[i % CHART_COLORS.length]};">${p.pct}% <span class="muted" style="font-weight:400;">(${p.sc}分)</span></span>
             </div>
-            <div class="bar-track-sm" style="margin:5px 0 4px;"><div class="bar-fill" style="width:${Math.min(100, p.pct)}%;background:${CHART_COLORS[i % CHART_COLORS.length]}"></div></div>
-            <div class="xs muted mono">专帖 ${p.op} · 显提及 ${p.exp} · 隐参与 ${p.imp} · 活跃 ${p.days}天 →</div>
+            <div class="bar-track-sm" style="margin:5px 0 3px;"><div class="bar-fill" style="width:${Math.min(100, p.pct)}%;background:${CHART_COLORS[i % CHART_COLORS.length]}"></div></div>
+            <div class="xs muted mono" style="font-size:11px;">专帖 ${p.op} · 显提及 ${p.exp} · 隐参与 ${p.imp} · 活跃 ${p.days}天 →</div>
           </div>
         `).join('')
       : `<div class="xs muted">发言未明显聚焦单一主播（以综合吃瓜/公共议题为主）</div>`;
 
-    const hotHtml = renderHotThreadsHtml(u.hot, '近30天以回帖/楼中楼互动为主，无发起主帖', 3);
+    const hotList = u.hot || [];
+    const hotGridHtml = hotList.length
+      ? `<div class="bento-two-sub">${hotList.map(h => {
+          const url = h.tid ? `https://tieba.baidu.com/p/${h.tid}` : '';
+          const titleHtml = url
+            ? `<a href="${url}" target="_blank" rel="noopener noreferrer" class="thread-link xs" style="font-weight:500;">${esc(h.t)} <span class="muted" style="font-size:11px;">↗</span></a>`
+            : `<div class="xs" style="font-weight:500;">${esc(h.t)}</div>`;
+          return `<div class="sub-box">${titleHtml}<div class="xs muted mono" style="margin-top:3px;">${h.d} · ${h.r} 回复 · ${h.v.toLocaleString()} 浏览</div></div>`;
+        }).join('')}</div>`
+      : `<div class="xs muted">近30天以回帖/楼中楼互动为主，无发起主帖</div>`;
     const medHtml = renderMedianCompareHtml(u);
 
-    const userHtml = `
-      <div class="detail-head-sticky stack-sm">
-        <div class="between" style="align-items:flex-start;">
-          <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap;min-width:0;">
-            ${renderAvatarHtml(u.uid, u.name, 44)}
-            <div style="min-width:0;">
-              <div class="row" style="gap:5px;">
-                <strong style="font-size:16px;word-break:break-all;">${esc(u.name)}</strong>
-                ${u.lvl ? `<span class="badge mono">Lv.${u.lvl}</span>` : ''}
-              </div>
-              <div class="row" style="gap:5px;margin-top:3px;">
-                <span class="badge" style="color:${tier.color};background:${tier.bg};font-weight:600;">${tier.icon} ${tier.label}</span>
-                <span class="xs muted">超过 <b class="mono" style="color:var(--fg);">${tier.pctBeat.toFixed(1)}%</b> 吧友</span>
-              </div>
-              <div class="xs muted" style="margin-top:2px;">${esc(u.role)} · ${esc(u.pType)} · <span class="mono">UID:${u.uid}</span></div>
-            </div>
-          </div>
-          <div style="text-align:right;flex-shrink:0;">
-            <div class="mono" style="font-size:24px;font-weight:700;line-height:1.1;color:${tierColor(u.dyn)}">${u.dyn.toFixed(2)}</div>
-            <div class="xs muted">UAI #${u.dynRk}（发言 #${u.rn}）</div>
-          </div>
-        </div>
-        <div class="row" style="gap:6px;">
-          <button class="btn btn-sm user-pk-btn" style="flex:1;">⚔️ 设为甲虫去斗虫</button>
-          <button class="btn btn-sm user-png-btn" style="flex:1;">📤 导出高清战报图</button>
-        </div>
+    bodyEl.innerHTML = `
+      <div class="bento-kpi-strip" style="text-align:center;">
+        <div class="sub-box"><div class="xs muted">主题发帖</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${u.th}</div></div>
+        <div class="sub-box"><div class="xs muted">回帖+楼中楼</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${(u.fl + u.lz).toLocaleString()}</div></div>
+        <div class="sub-box"><div class="xs muted">跨帖广度</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${u.tids} 帖</div></div>
+        <div class="sub-box"><div class="xs muted">累计获赞</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${u.agR.toLocaleString()}</div></div>
+        <div class="sub-box"><div class="xs muted">活跃天数</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${u.days}/30天</div></div>
+        <div class="sub-box"><div class="xs muted">近7日势头</div><div class="mono" style="font-weight:700;font-size:15px;margin-top:2px;">${u.tr7.toFixed(2)}×</div></div>
       </div>
 
-      <div class="detail-body-pad stack-md">
-        <div class="mini-grid" style="text-align:center;">
-          <div class="sub-box"><div class="xs muted">发帖 / 回帖</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.th} / ${u.fl + u.lz}</div></div>
-          <div class="sub-box"><div class="xs muted">跨帖广度</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.tids} 帖</div></div>
-          <div class="sub-box"><div class="xs muted">获赞 / 活跃天</div><div class="mono" style="font-weight:700;margin-top:2px;">${u.agR.toLocaleString()} / ${u.days}天</div></div>
+      <div class="bento-grid">
+        <!-- Left Column: Radar + Composition + Median Comparison -->
+        <div class="stack-md">
+          <div class="bento-card">
+            <div class="between xs"><span style="font-weight:600;">五维活跃度雷达图（0–100）</span><span class="muted">悬浮节点看权重</span></div>
+            ${uRadarHtml}
+          </div>
+
+          <div class="bento-card">
+            <div class="between xs"><span style="font-weight:600;">发言形态构成（发帖 vs 主楼回复 vs 楼中楼）</span><span class="muted mono">总计 ${u.tot.toLocaleString()}</span></div>
+            ${renderCompositionBarHtml([
+              { label: '主题帖', val: u.th, color: 'var(--c1)' },
+              { label: '主楼回复', val: u.fl, color: 'var(--c3)' },
+              { label: '楼中楼', val: u.lz, color: 'var(--c2)' },
+            ])}
+            <div class="divider stack-sm" style="padding-top:10px;">
+              <div class="between xs"><span style="font-weight:600;">与全吧活跃中位数对比</span><span class="muted">竖线 = 中位基准</span></div>
+              <div class="sub-box stack-sm">${medHtml}</div>
+            </div>
+          </div>
         </div>
 
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">主播讨论偏好分布（Top ${prefs.length}）</span><span class="muted">点击主播跳转</span></div>
+        <!-- Right Column: Donut + Top 5 Streamer Preferences -->
+        <div class="bento-card">
+          <div class="between xs"><span style="font-weight:600;">主播讨论偏好分布（Top ${prefs.length}）</span><span class="muted">点击主播直接查看详情</span></div>
           ${renderDonutPrefsSVG(prefs, u.topS, u.topP)}
           <div class="stack-sm">${prefsHtml}</div>
         </div>
 
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">五维活跃度雷达图（0–100）</span><span class="muted">悬浮节点看权重</span></div>
-          ${uRadarHtml}
+        <!-- Full-Width Row: 30-Day Activity Sparkline + 7-Col Calendar Heatmap Side by Side -->
+        <div class="bento-card bento-span-2">
+          <div class="between xs"><span style="font-weight:600;">30 天活跃轨迹与出勤日历热力图</span><span class="muted mono">近7日势头 ${u.tr7.toFixed(2)}× · 活跃 ${u.days}/30 天</span></div>
+          <div class="bento-grid" style="align-items:center;">
+            <div class="sub-box">${renderSparklineSVG(u.daily, 'var(--c3)')}</div>
+            <div>${renderCalendarHeatmapHtml(u.daily, '124, 58, 237')}</div>
+          </div>
         </div>
 
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">发言形态构成（发帖 vs 主楼回复 vs 楼中楼）</span><span class="muted mono">总计 ${u.tot.toLocaleString()}</span></div>
-          ${renderCompositionBarHtml([
-            { label: '主题帖', val: u.th, color: 'var(--c1)' },
-            { label: '主楼回复', val: u.fl, color: 'var(--c3)' },
-            { label: '楼中楼', val: u.lz, color: 'var(--c2)' },
-          ])}
-        </div>
-
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">与全吧活跃中位数对比</span><span class="muted">竖线 = 中位基准</span></div>
-          <div class="sub-box stack-sm">${medHtml}</div>
-        </div>
-
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">30 天活跃轨迹与出勤热力图</span><span class="muted mono">近7日势头 ${u.tr7.toFixed(2)}×</span></div>
-          ${renderSparklineSVG(u.daily, 'var(--c3)')}
-          ${renderCalendarHeatmapHtml(u.daily, '124, 58, 237')}
-        </div>
-
-        <div class="stack-sm">
-          <div class="between xs"><span style="font-weight:600;">近30天代表性发帖</span><span class="muted">点击直达原帖 ↗</span></div>
-          <div class="stack-sm">${hotHtml}</div>
+        <!-- Full-Width Row: Representative Authored Posts in 2 Columns -->
+        <div class="bento-card bento-span-2">
+          <div class="between xs"><span style="font-weight:600;">近30天代表性发帖（共 ${hotList.length} 条）</span><span class="muted">点击直达贴吧原帖 ↗</span></div>
+          ${hotGridHtml}
         </div>
       </div>
     `;
 
-    const bindUserEvents = container => {
-      container.querySelectorAll('.pref-jump').forEach(box => {
-        box.addEventListener('click', () => jumpToStreamer(box.dataset.sid));
-      });
-      const pkBtn = container.querySelector('.user-pk-btn');
-      if (pkBtn) pkBtn.addEventListener('click', () => sendToBattleAsA('users', u));
-      const pngBtn = container.querySelector('.user-png-btn');
-      if (pngBtn) pngBtn.addEventListener('click', () => { if (window.VRPng) window.VRPng.exportUserCard(u); });
-      bindHotMoreButtons(container);
-    };
+    // Bind Topbar & Body events
+    const closeBtn = document.getElementById('dm-close-btn');
+    if (closeBtn) closeBtn.addEventListener('click', closeDetailModal);
+    const backEl = document.getElementById('dm-back-btn');
+    if (backEl) backEl.addEventListener('click', goBackDetailModal);
+    const prevEl = document.getElementById('dm-prev-btn');
+    if (prevEl && hasPrev) prevEl.addEventListener('click', () => stepDetailModal(-1));
+    const nextEl = document.getElementById('dm-next-btn');
+    if (nextEl && hasNext) nextEl.addEventListener('click', () => stepDetailModal(1));
+    const pkBtn = topbar.querySelector('.user-pk-btn');
+    if (pkBtn) pkBtn.addEventListener('click', () => sendToBattleAsA('users', u));
+    const pngBtn = topbar.querySelector('.user-png-btn');
+    if (pngBtn) pngBtn.addEventListener('click', () => { if (window.VRPng) window.VRPng.exportUserCard(u); });
 
-    const prevUid = el.dataset.curUid;
-    el.innerHTML = userHtml;
-    el.dataset.curUid = String(u.uid);
-    bindUserEvents(el);
-    if (prevUid !== String(u.uid)) {
-      const aside = document.getElementById('user-detail-aside');
-      if (aside) aside.scrollTop = 0;
-    }
-    if (openSheet) openMobileSheet(`${u.name} · 吧友活跃画像`, userHtml, bindUserEvents);
+    bodyEl.querySelectorAll('.pref-jump').forEach(box => {
+      box.addEventListener('click', () => jumpToStreamer(box.dataset.sid, true));
+    });
+
+    const backdrop = document.getElementById('detail-modal-backdrop');
+    backdrop.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    bodyEl.scrollTop = prevScroll;
   }
 
   // ==================== HOT POSTS TAB (爆帖榜) ====================
@@ -1374,7 +1564,7 @@ window.VRApp = (function () {
 
     wrap.innerHTML = list.map((h, idx) => {
       const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
-      const tags = (h.sids || []).map(sid => `<span class="badge badge-link hp-s-jump" data-sid="${esc(sid)}">${esc(sid)}</span>`).join('');
+      const tags = (h.sids || []).map(sid => `<span class="badge badge-link hp-s-jump" data-sid="${esc(sid)}" style="padding:2px 8px 2px 3px;">${renderStreamerAvatarHtml(sid, 17)}<span>${esc(sid)}</span></span>`).join('');
       const pct = Math.max(4, (100 * (h[k] || 0)) / maxV);
       return `
         <div class="hotpost-row" data-tid="${h.tid}">
@@ -1427,8 +1617,8 @@ window.VRApp = (function () {
       const idx = state.trendSelected.indexOf(r.id);
       const active = idx >= 0;
       const col = active ? CHART_COLORS[idx % CHART_COLORS.length] : '';
-      const style = active ? `border-color:${col};color:${col};font-weight:600;background:var(--primary-soft);` : '';
-      return `<button data-tid="${esc(r.id)}" class="btn btn-pill tchip" style="${style}">${esc(r.id)}</button>`;
+      const style = active ? `border-color:${col};color:${col};font-weight:600;background:var(--primary-soft);padding:3px 10px 3px 4px;` : 'padding:3px 10px 3px 4px;';
+      return `<button data-tid="${esc(r.id)}" class="btn btn-pill tchip" style="${style}">${renderStreamerAvatarHtml(r.id, 18, active ? col : '')}<span>${esc(r.id)}</span></button>`;
     }).join('');
 
     chipsEl.querySelectorAll('.tchip').forEach(btn => {
@@ -1534,6 +1724,7 @@ window.VRApp = (function () {
               <span style="display:inline-flex;align-items:center;gap:5px;">
                 <span class="mono muted" style="width:14px;">#${idx + 1}</span>
                 <span style="width:8px;height:8px;border-radius:50%;background:${c.col};display:inline-block;"></span>
+                ${renderStreamerAvatarHtml(c.id, 17)}
                 <strong>${esc(c.id)}</strong>
               </span>
               <span class="mono" style="font-weight:700;">${c.val.toFixed(1)}</span>
@@ -1541,10 +1732,10 @@ window.VRApp = (function () {
           `).join('')}
         </div>
         <div class="xs muted" style="font-weight:600;margin-top:7px;padding-top:6px;border-top:1px solid var(--border-soft);margin-bottom:3px;">全吧当日热度 TOP 5</div>
-        <div class="stack-sm" style="gap:2px;">
+        <div class="stack-sm" style="gap:3px;">
           ${forumTop5.map((c, idx) => `
             <div class="between xs">
-              <span><span class="mono" style="color:${idx === 0 ? 'var(--gold)' : 'var(--muted)'};font-weight:700;">#${idx + 1}</span> ${esc(c.id)}</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;"><span class="mono" style="color:${idx === 0 ? 'var(--gold)' : 'var(--muted)'};font-weight:700;">#${idx + 1}</span>${renderStreamerAvatarHtml(c.id, 16)}<span>${esc(c.id)}</span></span>
               <span class="mono muted">${c.val.toFixed(1)}</span>
             </div>
           `).join('')}
@@ -1576,7 +1767,7 @@ window.VRApp = (function () {
 
     document.getElementById('trend-legend').innerHTML = series.map((s, si) => `
       <span style="display:inline-flex;align-items:center;gap:6px;">
-        <span style="width:12px;height:12px;border-radius:3px;display:inline-block;background:${CHART_COLORS[si % CHART_COLORS.length]}"></span>
+        ${renderStreamerAvatarHtml(s.id, 22, CHART_COLORS[si % CHART_COLORS.length])}
         <strong>${esc(s.id)}</strong>
         <span class="muted mono">峰日 ${s.pkDay} · DHI ${s.dhi.toFixed(1)}</span>
       </span>
@@ -1608,7 +1799,9 @@ window.VRApp = (function () {
     if (!state.DATA) return;
     const genEl = document.getElementById('gen-bars');
     genEl.innerHTML = Object.entries(state.DATA.generation_summary).map(([name, g], idx) => {
-      const top3 = g.top_members.slice(0, 3).map(m => `${m[0]} (${m[1].toFixed(1)})`).join(' · ');
+      const top3Html = g.top_members.slice(0, 3).map(m =>
+        `<span class="badge badge-link gen-s-jump" data-sid="${esc(m[0])}" style="padding:1px 7px 1px 2px;font-size:11px;">${renderStreamerAvatarHtml(m[0], 16)}<span>${esc(m[0])}</span><span class="mono muted">${m[1].toFixed(1)}</span></span>`
+      ).join('');
       return `
         <div class="stack-sm" style="gap:4px;">
           <div class="between xs">
@@ -1617,21 +1810,30 @@ window.VRApp = (function () {
           </div>
           <div class="bar-track" style="height:8px;"><div class="bar-fill" style="width:${Math.min(100, g.op_share * 2.8)}%;background:${CHART_COLORS[idx % CHART_COLORS.length]}"></div></div>
           <div class="bar-track-sm"><div class="bar-fill" style="opacity:0.65;width:${Math.min(100, g.reply_share * 2.8)}%;background:${CHART_COLORS[(idx + 1) % CHART_COLORS.length]}"></div></div>
-          <div class="xs muted">代表：${esc(top3)}</div>
+          <div class="row xs muted" style="gap:5px;margin-top:2px;"><span>代表：</span>${top3Html}</div>
         </div>
       `;
     }).join('');
+    genEl.querySelectorAll('.gen-s-jump').forEach(el => {
+      el.addEventListener('click', () => jumpToStreamer(el.dataset.sid));
+    });
 
     const coEl = document.getElementById('co-list');
     const maxCo = Math.max(...state.DATA.co_mention_pairs.map(p => p.count), 1);
     coEl.innerHTML = state.DATA.co_mention_pairs.map((p, idx) => `
       <div style="display:flex;align-items:center;gap:8px;min-width:0;" class="xs">
         <span class="mono muted" style="width:18px;flex-shrink:0;">${idx + 1}</span>
-        <span style="width:min(136px, 36vw);flex-shrink:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.a)} × ${esc(p.b)}</span>
+        <span class="avatar-pair">${renderStreamerAvatarHtml(p.a, 20)}${renderStreamerAvatarHtml(p.b, 20)}</span>
+        <span style="width:min(126px, 34vw);flex-shrink:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          <span class="co-pair-jump" data-sid="${esc(p.a)}" style="cursor:pointer;">${esc(p.a)}</span> × <span class="co-pair-jump" data-sid="${esc(p.b)}" style="cursor:pointer;">${esc(p.b)}</span>
+        </span>
         <div class="bar-track"><div class="bar-fill" style="width:${(100 * p.count / maxCo).toFixed(1)}%;background:var(--c1)"></div></div>
         <span class="mono" style="width:32px;flex-shrink:0;text-align:right;">${p.count}</span>
       </div>
     `).join('');
+    coEl.querySelectorAll('.co-pair-jump').forEach(el => {
+      el.addEventListener('click', () => jumpToStreamer(el.dataset.sid));
+    });
 
     const extEl = document.getElementById('ext-grid');
     extEl.innerHTML = Object.entries(state.DATA.external_figures).map(([name, v]) => `
@@ -1862,43 +2064,22 @@ window.VRApp = (function () {
       if (window.VRPng) window.VRPng.exportHotPosts(getFilteredHotPosts().slice(0, 15), state.hSort);
     });
 
-    // Smart independent desktop scroll for right detail panels:
-    // 1) If panel hasn't docked near top of screen yet, downward wheel smoothly scrolls main page until docked;
-    // 2) Once docked, wheel scrolls inside the detail panel independently;
-    // 3) Hitting panel bottom prevents accidentally dragging the left list; hitting top lets upward wheel return to page header!
-    const bindSmartDetailScroll = aside => {
-      if (!aside) return;
-      aside.addEventListener('wheel', e => {
-        if (window.innerWidth <= 1024) return;
-        const rect = aside.getBoundingClientRect();
-        const atTop = aside.scrollTop <= 1;
-        const atBottom = aside.scrollTop + aside.clientHeight >= aside.scrollHeight - 2;
-        if (e.deltaY > 0) {
-          if (rect.top > 24 && window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 4) {
-            e.preventDefault();
-            window.scrollBy({ top: e.deltaY, behavior: 'auto' });
-            return;
-          }
-          if (atBottom) {
-            e.preventDefault();
-          }
-        } else if (e.deltaY < 0) {
-          if (atTop) return;
-        }
-      }, { passive: false });
-    };
-    bindSmartDetailScroll(document.getElementById('streamer-detail-aside'));
-    bindSmartDetailScroll(document.getElementById('user-detail-aside'));
-
-    // Sheet & PNG modal close bindings
-    document.getElementById('mobile-sheet-close').addEventListener('click', closeMobileSheet);
-    document.getElementById('mobile-sheet-backdrop').addEventListener('click', e => { if (e.target === e.currentTarget) closeMobileSheet(); });
+    // Unified Detail Modal & PNG Modal close/keyboard bindings
+    document.getElementById('detail-modal-backdrop').addEventListener('click', e => { if (e.target === e.currentTarget) closeDetailModal(); });
     document.getElementById('png-modal-close').addEventListener('click', () => document.getElementById('png-modal-backdrop').classList.add('hidden'));
     document.getElementById('png-modal-backdrop').addEventListener('click', e => { if (e.target === e.currentTarget) document.getElementById('png-modal-backdrop').classList.add('hidden'); });
     document.addEventListener('keydown', e => {
+      const tag = (e.target && e.target.tagName) || '';
       if (e.key === 'Escape') {
-        closeMobileSheet();
-        document.getElementById('png-modal-backdrop').classList.add('hidden');
+        const pngModal = document.getElementById('png-modal-backdrop');
+        if (pngModal && !pngModal.classList.contains('hidden')) {
+          pngModal.classList.add('hidden');
+        } else {
+          closeDetailModal();
+        }
+      } else if (state.detailModal && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); stepDetailModal(-1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); stepDetailModal(1); }
       }
     });
 
@@ -1906,7 +2087,6 @@ window.VRApp = (function () {
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        if (!isCompactViewport()) closeMobileSheet();
         if (state.currentTab === 'trends' && state.DATA) renderTrendsTab();
         if (state.currentTab === 'arena' && window.VRArena) window.VRArena.render();
       }, 160);
@@ -1932,8 +2112,9 @@ window.VRApp = (function () {
       renderLeaderboard();
       banner.classList.add('hidden');
       document.getElementById('app-root').classList.remove('hidden');
-      // Lazy prefetch avatars in background after first paint so fans/cards/arena have real faces immediately
-      setTimeout(() => { ensureAvatarsLoaded(); }, 400);
+      // Immediately fetch real-time Bilibili streamer avatars, and prefetch Tieba user avatars shortly after first paint
+      ensureStreamerAvatarsLoaded();
+      setTimeout(() => { ensureAvatarsLoaded(); }, 350);
       if (window.VRArena) window.VRArena.init();
       if (window.VRBattle) window.VRBattle.init();
       if (window.VRVisuals) window.VRVisuals.init();
@@ -1956,12 +2137,16 @@ window.VRApp = (function () {
     hashColor,
     getAvatarDataUrl,
     renderAvatarHtml,
+    getStreamerAvatarDataUrl,
+    getStreamerAvatarImg,
+    renderStreamerAvatarHtml,
     getUserTier,
     getUserPool,
     computeDynamicRows,
     computeDynamicUsers,
     ensureAllUsersLoaded,
     ensureAvatarsLoaded,
+    ensureStreamerAvatarsLoaded,
     switchTab,
     jumpToUser,
     jumpToStreamer,

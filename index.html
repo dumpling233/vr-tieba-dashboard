@@ -192,14 +192,12 @@
     /* Grids */
     .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
     .slider-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-    .master-detail { display: grid; grid-template-columns: minmax(0, 7.6fr) minmax(0, 4.4fr); gap: 16px; align-items: start; }
     .two-col { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; }
     .ext-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .mini-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .card-wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; padding: 12px; }
+    .card-wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 12px; }
     .filter-search-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .mobile-list { display: none; }
-    .mobile-only-bar { display: none; }
     .trend-chips-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 
     .kpi-val { font-size: 19px; font-weight: 700; margin: 2px 0; }
@@ -274,31 +272,6 @@
     input[type="text"] { width: 200px; }
     input[type="text"]:focus, select:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
 
-    .detail-sticky {
-      position: sticky;
-      top: 14px;
-      max-height: calc(100vh - 28px);
-      overflow-y: auto;
-      scrollbar-width: thin;
-      scrollbar-color: var(--border) transparent;
-      padding: 0 !important;
-    }
-    .detail-sticky::-webkit-scrollbar { width: 6px; }
-    .detail-sticky::-webkit-scrollbar-track { background: transparent; }
-    .detail-sticky::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
-    .detail-sticky::-webkit-scrollbar-thumb:hover { background: var(--muted); }
-    .detail-head-sticky {
-      position: sticky;
-      top: 0;
-      z-index: 12;
-      background: var(--card);
-      padding: 14px 16px 10px;
-      border-bottom: 1px solid var(--border-soft);
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-    }
-    .detail-body-pad { padding: 12px 16px 18px; }
-    .sheet-body .detail-head-sticky { position: static; padding: 0 0 10px; box-shadow: none; }
-    .sheet-body .detail-body-pad { padding: 10px 0 6px; }
     .sub-box { padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border-soft); }
     .fan-row {
       padding: 7px 9px;
@@ -311,6 +284,103 @@
     .fan-row.clickable:hover { border-color: var(--primary); background: var(--primary-soft); }
     .scroll-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; max-width: 100%; min-width: 0; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
     .scroll-row::-webkit-scrollbar { display: none; }
+
+    /* Unified Wide 2-Column Bento Detail Modal (Desktop) / Bottom Sheet (Mobile) — Zero Dual Scrollbars */
+    @keyframes detailModalIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .detail-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(15, 23, 42, 0.62);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 16px;
+      backdrop-filter: blur(4px);
+    }
+    .detail-dialog {
+      width: min(1080px, 100%);
+      max-height: 92vh;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.34);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: detailModalIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .detail-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+      flex-shrink: 0;
+    }
+    .detail-handle-mobile { display: none; width: 38px; height: 4px; border-radius: 999px; background: var(--border); margin: 8px auto 0; }
+    .detail-scroll-body {
+      padding: 16px 18px 20px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      flex: 1;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+    .detail-scroll-body::-webkit-scrollbar { width: 6px; }
+    .detail-scroll-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+    .bento-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+    .bento-card {
+      padding: 12px 13px;
+      border-radius: 11px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      min-width: 0;
+    }
+    .bento-span-2 { grid-column: 1 / -1; }
+    .bento-two-sub {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .avatar-pair { display: inline-flex; align-items: center; flex-shrink: 0; }
+    .avatar-pair .avatar-img:last-child,
+    .avatar-pair .avatar-mono:last-child { margin-left: -6px; border: 1.5px solid var(--card); }
+    .arena-node-lbl {
+      position: absolute;
+      top: calc(100% + 2px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9.5px;
+      font-weight: 600;
+      line-height: 1.15;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: color-mix(in srgb, var(--card) 86%, transparent);
+      color: var(--fg);
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+    }
 
     /* Card Wall Item */
     .wall-card {
@@ -656,42 +726,7 @@
     .m-row-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 11.5px; }
     .m-tag { font-size: 11px; color: var(--muted); background: var(--bg); border: 1px solid var(--border-soft); padding: 1px 6px; border-radius: 999px; flex-shrink: 0; }
 
-    /* Bottom Sheet & PNG Export Modal */
-    .sheet-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 1000;
-      background: rgba(15, 23, 42, 0.58);
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      backdrop-filter: blur(2px);
-    }
-    .sheet {
-      width: 100%;
-      max-width: 640px;
-      max-height: 89vh;
-      background: var(--card);
-      border-top: 1px solid var(--border);
-      border-radius: 16px 16px 0 0;
-      box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    .sheet-header {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 14px 10px;
-      border-bottom: 1px solid var(--border-soft);
-      background: var(--card);
-      flex-shrink: 0;
-    }
-    .sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border); }
-    .sheet-body { padding: 14px; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1; }
-
+    /* PNG Export Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -741,15 +776,22 @@
       .kpi-grid > .card:nth-child(-n+3) { grid-column: span 2; }
       .kpi-grid > .card:nth-child(n+4) { grid-column: span 3; }
       .slider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .master-detail, .two-col { grid-template-columns: minmax(0, 1fr); }
-      .detail-sticky { display: none; }
-      .mobile-only-bar { display: flex; }
+      .two-col { grid-template-columns: minmax(0, 1fr); }
       .ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .arena-stage { height: 440px; }
       .battle-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
       .battle-radar-slot { grid-column: 1 / -1; order: 3; }
       .sphere-layout { grid-template-columns: minmax(0, 1fr); }
       .sphere-stage { height: 400px; }
+      .bento-kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 860px) {
+      .bento-grid, .bento-two-sub { grid-template-columns: minmax(0, 1fr); }
+      .detail-backdrop { padding: 0; align-items: flex-end; }
+      .detail-dialog { width: 100%; max-height: 92vh; border-radius: 16px 16px 0 0; border-bottom: none; }
+      .detail-handle-mobile { display: block; }
+      .detail-topbar { padding: 8px 14px 10px; }
+      .detail-scroll-body { padding: 12px 14px 18px; }
     }
     @media (max-width: 768px) {
       .desktop-table-wrap { display: none; }
@@ -930,36 +972,32 @@
           </div>
         </section>
 
-        <section class="master-detail">
-          <div class="card" style="overflow:hidden;">
-            <div id="rank-mobile-bar" class="between xs muted mobile-only-bar" style="padding:9px 12px;border-bottom:1px solid var(--border-soft);background:var(--bg);">
-              <span id="rank-mobile-status">共 60 位主播 · 点击任意行查看五维雷达图与热衷吧友</span>
-            </div>
-            <div id="rank-table-wrap" class="table-wrap desktop-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>排名 (Δ朴素)</th>
-                    <th>主播</th>
-                    <th>期数</th>
-                    <th style="min-width:144px;">VR-DHI 指数</th>
-                    <th class="num">主帖</th>
-                    <th class="num">回复提及</th>
-                    <th class="num">UV</th>
-                    <th class="num">7日势</th>
-                    <th>讨论形态</th>
-                  </tr>
-                </thead>
-                <tbody id="rank-tbody"></tbody>
-              </table>
-            </div>
-            <div id="rank-mobile-list" class="mobile-list"></div>
-            <div id="rank-card-wall" class="card-wall-grid hidden"></div>
+        <section class="card" style="overflow:hidden;">
+          <div id="rank-status-bar" class="between xs muted" style="padding:10px 14px;border-bottom:1px solid var(--border-soft);background:var(--bg);">
+            <span id="rank-mobile-status">共 60 位主播 · 点击任意主播展开全景 Bento 详情弹窗（支持 ◀ ▶ 键快速翻页）</span>
+            <span class="mono" style="opacity:0.85;">单滚动全宽视图</span>
           </div>
-
-          <aside id="streamer-detail-aside" class="card card-pad detail-sticky">
-            <div id="detail-content"></div>
-          </aside>
+          <div id="rank-table-wrap" class="table-wrap desktop-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>排名 (Δ朴素)</th>
+                  <th>主播</th>
+                  <th>期数</th>
+                  <th style="min-width:158px;">VR-DHI 指数</th>
+                  <th class="num">主帖</th>
+                  <th class="num">回复提及</th>
+                  <th class="num">UV</th>
+                  <th class="num">7日势</th>
+                  <th>头号铁粉</th>
+                  <th>讨论形态</th>
+                </tr>
+              </thead>
+              <tbody id="rank-tbody"></tbody>
+            </table>
+          </div>
+          <div id="rank-mobile-list" class="mobile-list"></div>
+          <div id="rank-card-wall" class="card-wall-grid hidden"></div>
         </section>
       </main>
 
@@ -1047,40 +1085,37 @@
           </div>
         </section>
 
-        <section class="master-detail">
-          <div class="card" style="overflow:hidden;">
-            <div id="user-pool-bar" class="between xs muted" style="padding:10px 14px;border-bottom:1px solid var(--border-soft);background:var(--bg);">
-              <span id="user-pool-status">正在加载全量吧友索引...</span>
+        <section class="card" style="overflow:hidden;">
+          <div id="user-pool-bar" class="between xs muted" style="padding:10px 14px;border-bottom:1px solid var(--border-soft);background:var(--bg);">
+            <span id="user-pool-status">正在加载全量吧友索引...</span>
+            <div class="row" style="gap:8px;">
+              <span class="mono" style="opacity:0.85;">点击任意吧友查看完整画像弹窗</span>
               <button id="user-reset-filters" class="link-btn hidden">清空筛选</button>
             </div>
-            <div id="user-table-wrap" class="table-wrap desktop-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>排名 (Δ发言)</th>
-                    <th>活跃吧友</th>
-                    <th style="min-width:136px;">VR-UAI / 段位</th>
-                    <th class="num">发帖</th>
-                    <th class="num">回帖+楼中楼</th>
-                    <th class="num">跨帖</th>
-                    <th class="num">获赞</th>
-                    <th>头号偏好主播</th>
-                    <th>偏好类型</th>
-                  </tr>
-                </thead>
-                <tbody id="user-tbody"></tbody>
-              </table>
-            </div>
-            <div id="user-mobile-list" class="mobile-list"></div>
-            <div id="user-card-wall" class="card-wall-grid hidden"></div>
-            <div id="user-loadmore-wrap" class="hidden" style="padding:12px 14px;text-align:center;border-top:1px solid var(--border-soft);background:var(--bg);">
-              <button id="user-loadmore-btn" class="btn">加载更多 (+100)</button>
-            </div>
           </div>
-
-          <aside id="user-detail-aside" class="card card-pad detail-sticky">
-            <div id="user-detail-content"></div>
-          </aside>
+          <div id="user-table-wrap" class="table-wrap desktop-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>排名 (Δ发言)</th>
+                  <th>活跃吧友</th>
+                  <th style="min-width:146px;">VR-UAI / 段位</th>
+                  <th class="num">发帖</th>
+                  <th class="num">回帖+楼中楼</th>
+                  <th class="num">跨帖</th>
+                  <th class="num">获赞</th>
+                  <th>头号偏好主播</th>
+                  <th>偏好类型</th>
+                </tr>
+              </thead>
+              <tbody id="user-tbody"></tbody>
+            </table>
+          </div>
+          <div id="user-mobile-list" class="mobile-list"></div>
+          <div id="user-card-wall" class="card-wall-grid hidden"></div>
+          <div id="user-loadmore-wrap" class="hidden" style="padding:12px 14px;text-align:center;border-top:1px solid var(--border-soft);background:var(--bg);">
+            <button id="user-loadmore-btn" class="btn">加载更多 (+100)</button>
+          </div>
         </section>
       </main>
 
@@ -1371,7 +1406,7 @@
             </div>
           </div>
           <p class="xs muted"><strong>段位划分</strong>：按全吧活跃用户 VR-UAI 分位数动态划分 <code>👑 榜首传奇 (#1)</code> · <code>👑 信吧传奇 (Top 1%)</code> · <code>⚔️ 核心大水神 (Top 5%)</code> · <code>💪 高频常客 (Top 18%)</code> · <code>🐛 吃瓜路人 (Top 48%)</code> · <code>🥚 潜水底边</code>。</p>
-          <p class="xs muted"><strong>主播偏好与亲和分（Affinity Score）</strong>：亲和分 = <code>3.0 × 聚焦专帖权重 + 1.0 × 显式提及回复（楼中楼 0.7，投票帖 0.35）+ 0.5 × 单/双主角专帖内参与回复</code>；某主播占总亲和分比例即<strong>专注度 %</strong>。首页轻量加载 <code>data.json</code>，切换至活跃吧友榜/竞技场/斗虫台时按需懒加载 <code>users_all.json</code> 与 Top 300 头像包 <code>avatars.json</code>（Base64 内联，支持零跨域纯本地 Canvas 高清战报 PNG 导出）。</p>
+          <p class="xs muted"><strong>主播偏好与亲和分（Affinity Score）</strong>：亲和分 = <code>3.0 × 聚焦专帖权重 + 1.0 × 显式提及回复（楼中楼 0.7，投票帖 0.35）+ 0.5 × 单/双主角专帖内参与回复</code>；某主播占总亲和分比例即<strong>专注度 %</strong>。首页轻量加载 <code>data.json</code> 与每日实时同步的 B 站主播头像包 <code>streamer_avatars.json</code>，切换至活跃吧友榜/竞技场/斗虫台时按需懒加载 <code>users_all.json</code> 与 Top 300 吧友头像包 <code>avatars.json</code>（全部 Base64 内联，支持零跨域纯本地 Canvas 高清战报 PNG 导出）。</p>
         </section>
       </main>
     </div>
@@ -1386,17 +1421,12 @@
   <div id="arena-tooltip" class="arena-tooltip hidden"></div>
   <div id="trend-tooltip" class="arena-tooltip hidden"></div>
 
-  <!-- Mobile Bottom-Sheet Detail Drawer -->
-  <div id="mobile-sheet-backdrop" class="sheet-backdrop hidden">
-    <div id="mobile-sheet" class="sheet" role="dialog" aria-modal="true">
-      <div class="sheet-header">
-        <div class="sheet-handle"></div>
-        <div class="between" style="width:100%;">
-          <strong id="mobile-sheet-title" style="font-size:15px;">详情</strong>
-          <button id="mobile-sheet-close" class="btn btn-sm">✕ 关闭</button>
-        </div>
-      </div>
-      <div id="mobile-sheet-body" class="sheet-body stack-md"></div>
+  <!-- Unified Responsive Wide 2-Column Bento Detail Modal (Desktop Modal / Mobile Sheet) -->
+  <div id="detail-modal-backdrop" class="detail-backdrop hidden">
+    <div id="detail-modal" class="detail-dialog" role="dialog" aria-modal="true">
+      <div class="detail-handle-mobile"></div>
+      <div id="detail-modal-topbar" class="detail-topbar"></div>
+      <div id="detail-modal-body" class="detail-scroll-body stack-md"></div>
     </div>
   </div>
 
@@ -1417,10 +1447,10 @@
     </div>
   </div>
 
-  <script src="./js/core.js?v=8" defer></script>
-  <script src="./js/arena.js?v=8" defer></script>
-  <script src="./js/battle.js?v=8" defer></script>
-  <script src="./js/visuals.js?v=8" defer></script>
-  <script src="./js/png.js?v=8" defer></script>
+  <script src="./js/core.js?v=9" defer></script>
+  <script src="./js/arena.js?v=9" defer></script>
+  <script src="./js/battle.js?v=9" defer></script>
+  <script src="./js/visuals.js?v=9" defer></script>
+  <script src="./js/png.js?v=9" defer></script>
 </body>
 </html>

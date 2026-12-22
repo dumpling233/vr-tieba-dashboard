@@ -351,17 +351,20 @@ window.VRPng = (function () {
       ctx.textAlign = 'left'; ctx.font = `500 12.5px ${FONT}`; ctx.fillStyle = pal.muted;
       ctx.fillText('发言未明显聚焦单一主播（以综合吃瓜/公共议题为主）', 206, 396);
     } else {
-      prefs.forEach((p, i) => {
-        const py = 294 + i * 48;
+      for (let i = 0; i < prefs.length; i++) {
+        const p = prefs[i];
+        const py = 296 + i * 48;
+        const pCol = DIM_HEX[i % DIM_HEX.length];
+        await drawCircleAvatar(ctx, 218, py + 8, 13, A.getStreamerAvatarDataUrl(p.id), p.id, A.hashColor(p.id), pCol);
         ctx.textAlign = 'left'; ctx.font = `700 13px ${FONT}`; ctx.fillStyle = pal.fg;
-        ctx.fillText(`${i + 1}. ${p.id}`, 206, py);
-        ctx.textAlign = 'right'; ctx.font = `700 12.5px ${MONO}`; ctx.fillStyle = DIM_HEX[i % DIM_HEX.length];
-        ctx.fillText(`${p.pct}% (${p.sc}分)`, W - 36, py);
-        fillRoundRect(ctx, 206, py + 10, W - 242, 7, 3.5, pal.subtle);
-        fillRoundRect(ctx, 206, py + 10, Math.max(8, (W - 242) * Math.min(1, p.pct / 100)), 7, 3.5, DIM_HEX[i % DIM_HEX.length]);
+        ctx.fillText(`${i + 1}. ${p.id}`, 240, py - 1);
+        ctx.textAlign = 'right'; ctx.font = `700 12.5px ${MONO}`; ctx.fillStyle = pCol;
+        ctx.fillText(`${p.pct}% (${p.sc}分)`, W - 36, py - 1);
+        fillRoundRect(ctx, 240, py + 10, W - 276, 7, 3.5, pal.subtle);
+        fillRoundRect(ctx, 240, py + 10, Math.max(8, (W - 276) * Math.min(1, p.pct / 100)), 7, 3.5, pCol);
         ctx.textAlign = 'left'; ctx.font = `500 10.5px ${MONO}`; ctx.fillStyle = pal.muted;
-        ctx.fillText(`专帖 ${p.op} · 显提及 ${p.exp} · 隐参与 ${p.imp} · 活跃 ${p.days}天`, 206, py + 28);
-      });
+        ctx.fillText(`专帖 ${p.op} · 显提及 ${p.exp} · 隐参与 ${p.imp} · 活跃 ${p.days}天`, 240, py + 27);
+      }
     }
 
     // 4) Middle 2-Col Row: Left = 5-Dim Radar | Right = Speech Composition + Median Comparison
@@ -483,33 +486,33 @@ window.VRPng = (function () {
     openModal(`${u.name} · 吧友完整战报图`, `vr_uai_full_${u.name}.png`, c);
   }
 
-  // 2. Streamer Profile Card PNG
+  // 2. Streamer Profile Card PNG (with real Bilibili avatar + Radar + Top 5 Fans + 30d Sparkline + 7-Col Calendar)
   async function exportStreamerCard(r) {
     const A = window.VRApp;
     const pal = getPal();
-    const W = 680, H = 740;
+    const W = 740, H = 876;
     const { c, ctx } = createCanvas(W, H);
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, W, H);
 
-    fillRoundRect(ctx, 20, 20, W - 40, 118, 14, pal.card, pal.border);
-    await drawCircleAvatar(ctx, 72, 79, 32, '', r.id.slice(0, 2), A.hashColor(r.id), pal.c1);
+    fillRoundRect(ctx, 20, 20, W - 40, 122, 14, pal.card, pal.border);
+    await drawCircleAvatar(ctx, 76, 81, 35, A.getStreamerAvatarDataUrl(r.id), r.id.slice(0, 2), A.hashColor(r.id), pal.c1);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = `700 24px ${FONT}`;
     ctx.fillStyle = pal.fg;
-    ctx.fillText(`${r.id}  `, 118, 60);
+    ctx.fillText(`${r.id}  `, 126, 61);
     ctx.font = `500 13px ${FONT}`;
     ctx.fillStyle = pal.muted;
-    ctx.fillText(`${r.en} · ${r.gen} · ${r.st} · ${r.pat}`, 118, 92);
+    ctx.fillText(`${r.en} · ${r.gen} · ${r.st} · ${r.pat}`, 126, 94);
 
     ctx.textAlign = 'right';
     ctx.font = `800 34px ${MONO}`;
     ctx.fillStyle = pal.c1;
-    ctx.fillText(r.dyn.toFixed(2), W - 40, 68);
+    ctx.fillText(r.dyn.toFixed(2), W - 40, 69);
     ctx.font = `600 12px ${MONO}`;
     ctx.fillStyle = pal.muted;
-    ctx.fillText(`VR-DHI #${r.dynRk} · ${r.tier}`, W - 40, 102);
+    ctx.fillText(`VR-DHI #${r.dynRk} · ${r.tier}`, W - 40, 103);
 
     const kpis = [
       ['主帖数', String(r.op)],
@@ -520,69 +523,79 @@ window.VRPng = (function () {
     const kw = (W - 40 - 30) / 4;
     kpis.forEach(([lbl, val], i) => {
       const kx = 20 + i * (kw + 10);
-      fillRoundRect(ctx, kx, 152, kw, 66, 10, pal.card, pal.border);
+      fillRoundRect(ctx, kx, 154, kw, 66, 10, pal.card, pal.border);
       ctx.textAlign = 'center';
       ctx.font = `500 11.5px ${FONT}`;
       ctx.fillStyle = pal.muted;
-      ctx.fillText(lbl, kx + kw / 2, 174);
+      ctx.fillText(lbl, kx + kw / 2, 176);
       ctx.font = `700 19px ${MONO}`;
       ctx.fillStyle = pal.fg;
-      ctx.fillText(val, kx + kw / 2, 199);
+      ctx.fillText(val, kx + kw / 2, 201);
     });
 
-    fillRoundRect(ctx, 20, 232, 326, 294, 12, pal.card, pal.border);
+    fillRoundRect(ctx, 20, 232, 344, 294, 12, pal.card, pal.border);
     ctx.textAlign = 'left';
     ctx.font = `700 13.5px ${FONT}`;
     ctx.fillStyle = pal.fg;
     ctx.fillText('五维讨论热度雷达图（0–100）', 36, 256);
-    drawRadar(ctx, 183, 390, 72, r.s, A.DIM_NAMES, pal.c1, pal);
+    drawRadar(ctx, 192, 392, 72, r.s, A.DIM_NAMES, pal.c1, pal);
 
-    fillRoundRect(ctx, 358, 232, 302, 294, 12, pal.card, pal.border);
+    fillRoundRect(ctx, 376, 232, 344, 294, 12, pal.card, pal.border);
     ctx.textAlign = 'left';
     ctx.font = `700 13.5px ${FONT}`;
     ctx.fillStyle = pal.fg;
-    ctx.fillText('最热衷发言吧友 TOP 5', 374, 256);
+    ctx.fillText('最热衷发言吧友 TOP 5', 392, 256);
     const fans = (r.fans || []).slice(0, 5);
     const maxSc = fans.length ? Math.max(...fans.map(f => f.sc), 1) : 1;
     for (let i = 0; i < fans.length; i++) {
       const f = fans[i];
       const fy = 290 + i * 47;
-      await drawCircleAvatar(ctx, 388, fy + 4, 13, A.getAvatarDataUrl(f.uid), f.name, A.hashColor(f.uid));
+      await drawCircleAvatar(ctx, 406, fy + 4, 13, A.getAvatarDataUrl(f.uid), f.name, A.hashColor(f.uid));
       ctx.textAlign = 'left';
       ctx.font = `600 12.5px ${FONT}`;
       ctx.fillStyle = pal.fg;
-      ctx.fillText(truncText(ctx, `${i + 1}. ${f.name}`, 148), 408, fy - 2);
+      ctx.fillText(truncText(ctx, `${i + 1}. ${f.name}`, 168), 426, fy - 2);
       ctx.textAlign = 'right';
       ctx.font = `700 12px ${MONO}`;
       ctx.fillStyle = pal.c1;
-      ctx.fillText(`${f.sc.toFixed(1)}分 (${f.focus}%)`, 644, fy - 2);
-      fillRoundRect(ctx, 408, fy + 10, 236, 7, 3.5, pal.subtle);
-      fillRoundRect(ctx, 408, fy + 10, Math.max(6, 236 * (f.sc / maxSc)), 7, 3.5, i === 0 ? pal.c1 : pal.c2);
+      ctx.fillText(`${f.sc.toFixed(1)}分 (${f.focus}%)`, W - 36, fy - 2);
+      fillRoundRect(ctx, 426, fy + 10, 278, 7, 3.5, pal.subtle);
+      fillRoundRect(ctx, 426, fy + 10, Math.max(6, 278 * (f.sc / maxSc)), 7, 3.5, i === 0 ? pal.c1 : pal.c2);
     }
 
-    // Bottom: 30-day sparkline
-    fillRoundRect(ctx, 20, 540, W - 40, 156, 12, pal.card, pal.border);
+    // Bottom: 30-day sparkline + full 7-column Calendar Heatmap
+    fillRoundRect(ctx, 20, 540, W - 40, 290, 12, pal.card, pal.border);
     ctx.textAlign = 'left';
     ctx.font = `700 13.5px ${FONT}`;
     ctx.fillStyle = pal.fg;
-    ctx.fillText(`30 天每日讨论走势（峰值单日 ${r.pkDay} · 活跃 ${r.days}/30 天）`, 36, 564);
+    ctx.fillText(`30 天每日讨论走势与热度日历（峰值单日 ${r.pkDay} · 活跃 ${r.days}/30 天）`, 36, 564);
     const daily = r.daily || [];
     const dMax = Math.max(...daily, 1);
-    const sx = 42, sy = 586, sw = W - 84, sh = 82;
+    const sx = 36, sy = 598, sw = 304, sh = 180;
+    fillRoundRect(ctx, sx, sy - 8, sw, sh + 34, 8, pal.bg, pal.border, 0.8);
     ctx.beginPath();
     daily.forEach((v, i) => {
-      const px = sx + (i / 29) * sw;
-      const py = sy + sh - (v / dMax) * sh;
+      const px = sx + 10 + (i / 29) * (sw - 20);
+      const py = sy + sh - 10 - (v / dMax) * (sh - 24);
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     });
     ctx.strokeStyle = pal.c1;
     ctx.lineWidth = 2.4;
     ctx.stroke();
-    ctx.lineTo(sx + sw, sy + sh);
-    ctx.lineTo(sx, sy + sh);
+    ctx.lineTo(sx + sw - 10, sy + sh - 10);
+    ctx.lineTo(sx + 10, sy + sh - 10);
     ctx.closePath();
     ctx.fillStyle = pal.c1 + '22';
     ctx.fill();
+    const dLabels = (A.state.DATA && A.state.DATA.window && A.state.DATA.window.date_labels) || [];
+    [0, 7, 14, 21, 29].forEach(idx => {
+      const lx = sx + 10 + (idx / 29) * (sw - 20);
+      ctx.textAlign = idx === 0 ? 'left' : idx === 29 ? 'right' : 'center';
+      ctx.font = `500 10px ${MONO}`; ctx.fillStyle = pal.muted;
+      ctx.fillText(dLabels[idx] || '', lx, sy + sh + 12);
+    });
+
+    drawCalendarHeatmap(ctx, 362, 590, 342, daily, '37, 99, 235', pal);
 
     drawFooter(ctx, W, H, pal);
     openModal(`${r.id} · 主播热度战报卡`, `vr_dhi_${r.id}.png`, c);
@@ -612,8 +625,8 @@ window.VRPng = (function () {
     fillRoundRect(ctx, 24, 62, 310, 148, 12, pal.card, winner === 'A' ? pal.gold : pal.border, winner === 'A' ? 2.5 : 1);
     fillRoundRect(ctx, W - 334, 62, 310, 148, 12, pal.card, winner === 'B' ? pal.gold : pal.border, winner === 'B' ? 2.5 : 1);
 
-    await drawCircleAvatar(ctx, 179, 104, 28, isS ? '' : A.getAvatarDataUrl(fA.uid), nA, A.hashColor(isS ? fA.id : fA.uid), pal.c1);
-    await drawCircleAvatar(ctx, W - 179, 104, 28, isS ? '' : A.getAvatarDataUrl(fB.uid), nB, A.hashColor(isS ? fB.id : fB.uid), pal.c6);
+    await drawCircleAvatar(ctx, 179, 104, 30, isS ? A.getStreamerAvatarDataUrl(fA.id) : A.getAvatarDataUrl(fA.uid), nA, A.hashColor(isS ? fA.id : fA.uid), pal.c1);
+    await drawCircleAvatar(ctx, W - 179, 104, 30, isS ? A.getStreamerAvatarDataUrl(fB.id) : A.getAvatarDataUrl(fB.uid), nB, A.hashColor(isS ? fB.id : fB.uid), pal.c6);
 
     ctx.font = `700 16px ${FONT}`;
     ctx.fillStyle = pal.fg;
@@ -744,15 +757,16 @@ window.VRPng = (function () {
       const ry = (nd.py - snap.padT) / srcPlotH;
       const cx = pL + rx * pw;
       const cy = pT + ry * ph;
-      if (snap.mode === 'users') {
-        const r = Math.max(11, nd.sz * 0.54);
-        await drawCircleAvatar(ctx, cx, cy, r, nd.avUrl, nd.label, nd.color, nd.ringCol);
-      } else {
-        const tw = 56, th = 22;
-        fillRoundRect(ctx, cx - tw / 2, cy - th / 2, tw, th, 11, pal.card, nd.ringCol, 1.8);
+      const r = Math.max(11, nd.sz * 0.54);
+      await drawCircleAvatar(ctx, cx, cy, r, nd.avUrl, nd.label, nd.color, nd.ringCol);
+      if (snap.mode === 'streamers' && nd.rk <= 16) {
+        ctx.font = `600 10px ${FONT}`;
+        const lbl = nd.label.slice(0, 4);
+        const lw = ctx.measureText(lbl).width + 8;
+        fillRoundRect(ctx, cx - lw / 2, cy + r + 2, lw, 14, 4, pal.card + 'dd');
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.font = `600 11px ${FONT}`; ctx.fillStyle = pal.fg;
-        ctx.fillText(nd.label.slice(0, 4), cx, cy + 0.5);
+        ctx.fillStyle = pal.fg;
+        ctx.fillText(lbl, cx, cy + r + 9.5);
       }
     }
 
@@ -762,9 +776,10 @@ window.VRPng = (function () {
 
   // 5. Ranking Long-Image Poster (Streamers & Users)
   async function exportStreamerRank(list) {
+    const A = window.VRApp;
     const pal = getPal();
     const rows = list.slice(0, 20);
-    const W = 760, H = 112 + rows.length * 40 + 44;
+    const W = 780, H = 112 + rows.length * 42 + 44;
     const { c, ctx } = createCanvas(W, H);
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, W, H);
@@ -775,23 +790,25 @@ window.VRPng = (function () {
     ctx.font = `500 12px ${FONT}`; ctx.fillStyle = pal.muted;
     ctx.fillText('综合主题声量 / 自然提及 / 人群广度 UV / 互动共鸣 / 时间持续五维评分', 24, 66);
 
-    fillRoundRect(ctx, 20, 88, W - 40, rows.length * 40 + 16, 12, pal.card, pal.border);
-    rows.forEach((r, i) => {
-      const y = 114 + i * 40;
+    fillRoundRect(ctx, 20, 88, W - 40, rows.length * 42 + 16, 12, pal.card, pal.border);
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const y = 116 + i * 42;
       const col = r.dyn >= 85 ? pal.c1 : r.dyn >= 55 ? pal.c2 : r.dyn >= 35 ? pal.c3 : pal.c4;
       ctx.textAlign = 'right'; ctx.font = `700 13px ${MONO}`; ctx.fillStyle = i < 3 ? pal.gold : pal.muted;
-      ctx.fillText(`#${r.dynRk}`, 58, y);
+      ctx.fillText(`#${r.dynRk}`, 56, y);
+      await drawCircleAvatar(ctx, 78, y, 13.5, A.getStreamerAvatarDataUrl(r.id), r.id, A.hashColor(r.id), i < 3 ? pal.gold : col);
       ctx.textAlign = 'left'; ctx.font = `700 14px ${FONT}`; ctx.fillStyle = pal.fg;
-      ctx.fillText(r.id, 72, y);
+      ctx.fillText(truncText(ctx, r.id, 92), 100, y);
       ctx.font = `500 11.5px ${FONT}`; ctx.fillStyle = pal.muted;
-      ctx.fillText(r.gen, 166, y);
-      fillRoundRect(ctx, 222, y - 6, 300, 12, 6, pal.subtle);
-      fillRoundRect(ctx, 222, y - 6, Math.max(8, 300 * (r.dyn / 100)), 12, 6, col);
+      ctx.fillText(r.gen, 198, y);
+      fillRoundRect(ctx, 252, y - 6, 286, 12, 6, pal.subtle);
+      fillRoundRect(ctx, 252, y - 6, Math.max(8, 286 * (r.dyn / 100)), 12, 6, col);
       ctx.textAlign = 'right'; ctx.font = `700 14px ${MONO}`; ctx.fillStyle = col;
-      ctx.fillText(r.dyn.toFixed(1), 576, y);
+      ctx.fillText(r.dyn.toFixed(1), 592, y);
       ctx.font = `500 11px ${MONO}`; ctx.fillStyle = pal.muted;
       ctx.fillText(`${r.op}帖 · ${r.uv}UV`, W - 36, y);
-    });
+    }
 
     drawFooter(ctx, W, H, pal);
     openModal('主播热度榜 TOP 20 长图', 'vr_dhi_top20.png', c);
@@ -830,9 +847,15 @@ window.VRPng = (function () {
       fillRoundRect(ctx, 248, y - 6, 250, 12, 6, pal.subtle);
       fillRoundRect(ctx, 248, y - 6, Math.max(8, 250 * (val / maxV)), 12, 6, i < 3 ? pal.gold : pal.c3);
       ctx.textAlign = 'right'; ctx.font = `700 13.5px ${MONO}`; ctx.fillStyle = pal.c3;
-      ctx.fillText(sortKey === 'uai' ? val.toFixed(1) : val.toLocaleString(), 562, y);
-      ctx.font = `500 11.5px ${FONT}`; ctx.fillStyle = pal.muted;
-      ctx.fillText(truncText(ctx, `推 ${u.topS}(${u.topP}%)`, 170), W - 34, y);
+      ctx.fillText(sortKey === 'uai' ? val.toFixed(1) : val.toLocaleString(), 552, y);
+      if (u.topP > 0) {
+        await drawCircleAvatar(ctx, 578, y, 10, A.getStreamerAvatarDataUrl(u.topS), u.topS, A.hashColor(u.topS));
+        ctx.textAlign = 'left'; ctx.font = `500 11.5px ${FONT}`; ctx.fillStyle = pal.muted;
+        ctx.fillText(truncText(ctx, `${u.topS} (${u.topP}%)`, 152), 594, y);
+      } else {
+        ctx.textAlign = 'right'; ctx.font = `500 11.5px ${FONT}`; ctx.fillStyle = pal.muted;
+        ctx.fillText(truncText(ctx, u.topS, 158), W - 34, y);
+      }
     }
 
     drawFooter(ctx, W, H, pal);

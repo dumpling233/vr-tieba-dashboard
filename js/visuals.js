@@ -52,7 +52,7 @@ window.VRVisuals = (function () {
         uv: r.uv,
         pat: r.pat,
         color: genColorOf(r),
-        r: 5.5 + (r.dhi / 100) * 10.5,
+        r: 9.5 + (r.dhi / 100) * 14.5,
         x: Math.cos(ang) * rad,
         y: Math.sin(ang) * rad,
         vx: 0,
@@ -92,18 +92,18 @@ window.VRVisuals = (function () {
     if (!N) return;
     if (simAlpha < 0.008 && draggedNodeIdx < 0) return;
 
-    const repK = 4400;
-    const centerK = 0.018;
-    const linkBaseDist = 118;
+    const repK = 6800;
+    const centerK = 0.016;
+    const linkBaseDist = 142;
 
     // 1. Pairwise node repulsion + collision padding
     for (let i = 0; i < N; i++) {
       for (let j = i + 1; j < N; j++) {
         const dx = nodes[i].x - nodes[j].x;
         const dy = nodes[i].y - nodes[j].y;
-        const dist2 = dx * dx + dy * dy + 16;
+        const dist2 = dx * dx + dy * dy + 20;
         const dist = Math.sqrt(dist2);
-        const minDist = nodes[i].r + nodes[j].r + 22;
+        const minDist = nodes[i].r + nodes[j].r + 24;
         let f = (repK / dist2) * simAlpha;
         if (dist < minDist) f += (minDist - dist) * 0.22;
         const fx = (dx / dist) * f;
@@ -168,16 +168,18 @@ window.VRVisuals = (function () {
 
     box.innerHTML = `
       <div class="stack-sm">
-        <div class="between" style="border-bottom:1px solid var(--border-soft);padding-bottom:8px;">
-          <div>
-            <div class="row" style="gap:6px;">
-              <span style="width:10px;height:10px;border-radius:50%;background:${nd.color};display:inline-block;"></span>
-              <strong style="font-size:16px;">${A.esc(nd.id)}</strong>
-              <span class="badge">${A.esc(nd.gen)}</span>
+        <div class="between" style="border-bottom:1px solid var(--border-soft);padding-bottom:8px;flex-wrap:nowrap;">
+          <div class="row" style="gap:9px;flex-wrap:nowrap;min-width:0;">
+            ${A.renderStreamerAvatarHtml(nd.id, 40, nd.color)}
+            <div style="min-width:0;">
+              <div class="row" style="gap:6px;">
+                <strong style="font-size:16px;">${A.esc(nd.id)}</strong>
+                <span class="badge">${A.esc(nd.gen)}</span>
+              </div>
+              <div class="xs muted" style="margin-top:2px;">VR-DHI <b class="mono" style="color:var(--fg);">${nd.dhi.toFixed(1)}</b> (#${nd.rk}) · ${A.esc(nd.pat)}</div>
             </div>
-            <div class="xs muted" style="margin-top:2px;">VR-DHI <b class="mono" style="color:var(--fg);">${nd.dhi.toFixed(1)}</b> (#${nd.rk}) · ${A.esc(nd.pat)}</div>
           </div>
-          ${selectedIdx >= 0 ? `<button id="sphere-clear-focus" class="link-btn xs">取消聚焦</button>` : `<span class="xs muted">点节点锁定</span>`}
+          ${selectedIdx >= 0 ? `<button id="sphere-clear-focus" class="link-btn xs">取消聚焦</button>` : `<span class="xs muted" style="flex-shrink:0;">点节点锁定</span>`}
         </div>
 
         <div class="xs" style="font-weight:600;">一度关联星群（共 ${nd.neighbors.length} 条连线）</div>
@@ -185,8 +187,13 @@ window.VRVisuals = (function () {
           ${nd.neighbors.slice(0, 10).map((nb, i) => `
             <div class="fan-row clickable sp-nb-jump" data-nidx="${nb.idx}" style="padding:6px 8px;">
               <div class="between xs">
-                <span><b class="mono muted">${i + 1}.</b> <strong>${A.esc(nb.id)}</strong> <span class="muted">(${A.esc(nodes[nb.idx].gen)})</span></span>
-                <span class="mono" style="font-weight:700;color:var(--c1);">${nb.cnt} 次共现</span>
+                <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;">
+                  <b class="mono muted">${i + 1}.</b>
+                  ${A.renderStreamerAvatarHtml(nb.id, 22, nodes[nb.idx].color)}
+                  <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${A.esc(nb.id)}</strong>
+                  <span class="muted">(${A.esc(nodes[nb.idx].gen)})</span>
+                </span>
+                <span class="mono" style="font-weight:700;color:var(--c1);flex-shrink:0;">${nb.cnt} 次</span>
               </div>
               <div class="bar-track-sm" style="margin-top:4px;">
                 <div class="bar-fill" style="width:${(100 * nb.cnt / maxN).toFixed(1)}%;background:${nodes[nb.idx].color};"></div>
@@ -314,42 +321,62 @@ window.VRVisuals = (function () {
       ctx.restore();
     }
 
-    // Draw nodes (Obsidian glowing dots + crisp adaptive text labels)
+    // Draw nodes (Obsidian 2D circular Bilibili avatar nodes framed by generation-colored rings + adaptive labels)
     for (let i = 0; i < nodes.length; i++) {
       const nd = nodes[i];
       const [sx, sy] = worldToScreen(nd.x, nd.y, W, H);
-      const r = nd.r * Math.max(0.7, Math.min(1.55, Math.sqrt(camZoom)));
+      const r = nd.r * Math.max(0.72, Math.min(1.6, Math.sqrt(camZoom)));
       const isMain = i === focusIdx;
       const isRel = focusSet.has(i);
+      const avImg = A.getStreamerAvatarImg ? A.getStreamerAvatarImg(nd.id) : null;
 
       ctx.save();
       ctx.globalAlpha = nd.alphaVis;
 
-      // Subtle Obsidian ambient glow around active/top nodes
+      // Subtle Obsidian ambient halo around focused or top nodes
       if (isMain || (focusIdx < 0 && nd.rk <= 6)) {
         ctx.beginPath();
-        ctx.arc(sx, sy, r + (isMain ? 7 : 4), 0, Math.PI * 2);
-        ctx.fillStyle = nd.color + (isMain ? '44' : '24');
+        ctx.arc(sx, sy, r + (isMain ? 7 : 4.5), 0, Math.PI * 2);
+        ctx.fillStyle = (isMain ? '#fbbf24' : nd.color) + (isMain ? '44' : '26');
         ctx.fill();
       }
 
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = nd.color;
-      ctx.fill();
-      ctx.strokeStyle = isMain ? '#fbbf24' : (isDark ? '#0e1422' : '#ffffff');
-      ctx.lineWidth = isMain ? 2.4 : 1.4;
-      ctx.stroke();
+      if (avImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(avImg, sx - r, sy - r, r * 2, r * 2);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = isMain ? '#fbbf24' : nd.color;
+        ctx.lineWidth = isMain ? 3.0 : 2.1;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = nd.color;
+        ctx.fill();
+        ctx.strokeStyle = isMain ? '#fbbf24' : (isDark ? '#0e1422' : '#ffffff');
+        ctx.lineWidth = isMain ? 2.4 : 1.5;
+        ctx.stroke();
+      }
 
-      // Adaptive Obsidian labels (always show top nodes, show all on zoom > 1.15 or on focus!)
+      // Adaptive Obsidian labels (crisp translucent pill backing for instant legibility over links)
       const showLabel = isMain || (focusIdx >= 0 && isRel) || camZoom >= 1.12 || nd.rk <= 18;
       if (showLabel) {
-        const fs = isMain ? 13 : (camZoom >= 1.2 || nd.rk <= 8 ? 11.5 : 10.5);
-        ctx.font = `${isMain || nd.rk <= 6 ? '700' : '500'} ${fs}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
+        const fs = isMain ? 12.5 : (camZoom >= 1.2 || nd.rk <= 8 ? 11.5 : 10.5);
+        ctx.font = `${isMain || nd.rk <= 6 ? '700' : '600'} ${fs}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillStyle = isMain ? (isDark ? '#ffffff' : '#0f172a') : (isDark ? '#cbd5e1' : '#334155');
-        ctx.fillText(nd.id, sx, sy + r + 4);
+        const ly = sy + r + 4;
+        const tw = ctx.measureText(nd.id).width;
+        ctx.fillStyle = isDark ? 'rgba(14, 20, 34, 0.78)' : 'rgba(248, 250, 252, 0.84)';
+        ctx.fillRect(sx - tw / 2 - 4, ly - 1, tw + 8, fs + 3);
+        ctx.fillStyle = isMain ? (isDark ? '#ffffff' : '#0f172a') : (isDark ? '#e2e8f0' : '#1e293b');
+        ctx.fillText(nd.id, sx, ly);
       }
       ctx.restore();
     }
@@ -551,8 +578,13 @@ window.VRVisuals = (function () {
       tile.style.height = rc.h.toFixed(1) + 'px';
       tile.style.background = r.color;
       tile.title = `${r.id} (${r.gen}) · ${valTxt} ${unitLbl} (${pct}%) · 点击查看详情`;
+      const showAv = rc.w >= 92 && rc.h >= 62;
+      const avHtml = showAv ? A.renderStreamerAvatarHtml(r.id, rc.w > 130 && rc.h > 84 ? 26 : 20, 'rgba(255,255,255,0.85)') : '';
       tile.innerHTML = `
-        <div style="font-weight:700;font-size:${rc.w > 110 && rc.h > 70 ? 14 : 11.5}px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${A.esc(r.id)}</div>
+        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+          ${avHtml}
+          <div style="font-weight:700;font-size:${rc.w > 110 && rc.h > 70 ? 14 : 11.5}px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${A.esc(r.id)}</div>
+        </div>
         ${showSub ? `<div class="mono" style="font-size:11px;opacity:0.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${valTxt} <span style="opacity:0.78;">(${pct}%)</span></div>` : ''}
         ${showGen ? `<div style="font-size:10px;opacity:0.78;">${A.esc(r.gen)}</div>` : ''}
       `;
@@ -578,7 +610,7 @@ window.VRVisuals = (function () {
       return `
         <div class="fan-row clickable fc-jump" data-sid="${A.esc(c.id)}" style="padding:7px 10px;">
           <div class="between xs" style="margin-bottom:5px;">
-            <span><b class="mono muted">${idx + 1}.</b> <strong>${A.esc(c.id)}</strong> <span class="muted">· 共 <b class="mono" style="color:var(--fg);">${c.tot}</b> 位主推拥趸</span></span>
+            <span style="display:inline-flex;align-items:center;gap:6px;"><b class="mono muted">${idx + 1}.</b>${A.renderStreamerAvatarHtml(c.id, 22)}<strong>${A.esc(c.id)}</strong> <span class="muted">· 共 <b class="mono" style="color:var(--fg);">${c.tot}</b> 位主推拥趸</span></span>
             <span class="mono muted">单推 <b style="color:var(--c1);">${c.single}</b> · 核心 <b style="color:var(--c3);">${c.core}</b> · 泛 <b style="color:var(--c2);">${c.multi}</b></span>
           </div>
           <div style="width:${Math.max(8, wTotal).toFixed(1)}%;" class="stack-bar-track">
@@ -596,6 +628,7 @@ window.VRVisuals = (function () {
 
   function render() {
     if (!builtGraph) buildGraph();
+    else renderSpotlight();
     bindGraphEvents();
     startLoop();
     renderTreemap();

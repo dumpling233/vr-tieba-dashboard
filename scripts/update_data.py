@@ -19,7 +19,7 @@ REPO_DIR = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from vr_lexicon import compile_external, compile_roster
+from vr_lexicon import VR_BILIBILI_MIDS, compile_external, compile_roster
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 SCHEMA_VERSION = 2
@@ -27,6 +27,7 @@ CACHE_PATH = REPO_DIR / "cache" / "thread_store.json.gz"
 DATA_JSON_PATH = REPO_DIR / "data.json"
 USERS_ALL_JSON_PATH = REPO_DIR / "users_all.json"
 AVATARS_JSON_PATH = REPO_DIR / "avatars.json"
+STREAMER_AVATARS_JSON_PATH = REPO_DIR / "streamer_avatars.json"
 CSV_PATH = REPO_DIR / "vr_dhi_rankings.csv"
 USERS_CSV_PATH = REPO_DIR / "vr_uai_users.csv"
 
@@ -1483,6 +1484,7 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
                 "rk": r["rank_dhi"],
                 "rn": r["rank_naive"],
                 "id": r["id"],
+                "mid": VR_BILIBILI_MIDS.get(r["id"], 0),
                 "en": r["en"],
                 "br": r["branch"],
                 "gen": r["gen"],
@@ -1794,6 +1796,183 @@ async def sync_avatars(store, payload, user_rows, use_proxy=False, max_users=300
     print(f"[OUT] Wrote avatars.json ({AVATARS_JSON_PATH.stat().st_size:,} B, {len(pruned)} avatars)", flush=True)
 
 
+async def sync_streamer_avatars(payload, use_proxy=False, concurrency=6):
+    """Real-time daily Bilibili avatar sync for all VirtuaReal streamers (96x96 JPEG Base64).
+
+    Queries live face URLs for every streamer in VR_BILIBILI_MIDS on every run, and downloads/re-encodes
+    whenever a streamer is missing OR has updated their Bilibili profile picture.
+    """
+    import aiohttp
+    from PIL import Image
+
+    existing_u = {}
+    existing_b = {}
+    if STREAMER_AVATARS_JSON_PATH.exists():
+        try:
+            old_obj = json.loads(STREAMER_AVATARS_JSON_PATH.read_text(encoding="utf-8"))
+            existing_u = dict(old_obj.get("u", {}))
+            existing_b = dict(old_obj.get("b", {}))
+        except Exception:
+            existing_u = {}
+            existing_b = {}
+
+    t0 = time.time()
+    eff_conc = min(6, max(2, int(concurrency or 6)))
+    sem = asyncio.Semaphore(eff_conc)
+    proxy_url = (os.environ.get("HTTPS_PROXY") or os.environ.get("HTTP_PROXY") or None) if use_proxy else None
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        ),
+        "Referer": "https://www.bilibili.com/",
+        "Origin": "https://www.bilibili.com",
+    }
+
+    def encode_face_jpeg(raw_bytes):
+        im = Image.open(io.BytesIO(raw_bytes))
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            rgba = im.convert("RGBA")
+            bg = Image.new("RGB", rgba.size, (255, 255, 255))
+            bg.paste(rgba, mask=rgba.split()[3])
+            im = bg
+        else:
+            im = im.convert("RGB")
+        w, h = im.size
+        side = min(w, h)
+        left = (w - side) // 2
+        top = (h - side) // 2
+        im = im.crop((left, top, left + side, top + side)).resize((96, 96), Image.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=80, optimize=True)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    timeout = aiohttp.ClientTimeout(total=15)
+    async with aiohttp.ClientSession(timeout=timeout, headers=headers) as sess:
+        async def resolve_and_sync_one(sid, mid):
+            live_face = ""
+            # Step 1: check live Bilibili avatar URL (Master/info primary, card fallback)
+            endpoints = (
+                (f"https://api.live.bilibili.com/live_user/v1/Master/info?uid={mid}", "live"),
+                (f"https://api.bilibili.com/x/web-interface/card?mid={mid}", "card"),
+            )
+            for url, kind in endpoints:
+                if live_face:
+                    break
+                for attempt in range(2):
+                    try:
+                        async with sem:
+                            async with sess.get(url, proxy=proxy_url) as resp:
+                                if resp.status != 200:
+                                    await asyncio.sleep(0.35 * (attempt + 1))
+                                    continue
+                                data = await resp.json(content_type=None)
+                            await asyncio.sleep(0.06)
+                        if isinstance(data, dict) and data.get("code") == 0:
+                            if kind == "live":
+                                face = ((data.get("data") or {}).get("info") or {}).get("face") or ""
+                            else:
+                                face = ((data.get("data") or {}).get("card") or {}).get("face") or ""
+                            face = str(face).strip()
+                            if face:
+                                if face.startswith("http://"):
+                                    face = "https://" + face[7:]
+                                live_face = face
+                                break
+                    except Exception:
+                        await asyncio.sleep(0.35 * (attempt + 1))
+
+            if not live_face:
+                # Transient failure: preserve previously cached avatar if present
+                if sid in existing_b:
+                    return sid, "kept_err", existing_u.get(sid, ""), existing_b[sid]
+                return sid, "err_missing", "", ""
+
+            if "noface" in live_face.lower():
+                return sid, "noface", "", ""
+
+            # Step 2: if unchanged and already cached, skip image download!
+            if existing_u.get(sid) == live_face and sid in existing_b and existing_b[sid]:
+                return sid, "unchanged", live_face, existing_b[sid]
+
+            # Step 3: new or changed avatar -> download & pack 96x96 JPEG Base64
+            for attempt in range(2):
+                try:
+                    async with sem:
+                        async with sess.get(live_face, proxy=proxy_url) as resp:
+                            if resp.status != 200:
+                                await asyncio.sleep(0.3 * (attempt + 1))
+                                continue
+                            raw = await resp.read()
+                    if len(raw) < 120:
+                        continue
+                    b64 = encode_face_jpeg(raw)
+                    return sid, "updated", live_face, b64
+                except Exception:
+                    await asyncio.sleep(0.3 * (attempt + 1))
+
+            # Download failed -> fallback to cached if available
+            if sid in existing_b:
+                return sid, "kept_err", existing_u.get(sid, ""), existing_b[sid]
+            return sid, "err_dl", "", ""
+
+        results = await asyncio.gather(*(resolve_and_sync_one(sid, mid) for sid, mid in VR_BILIBILI_MIDS.items()))
+
+    new_u = {}
+    new_b = {}
+    cnt_updated = 0
+    cnt_unchanged = 0
+    cnt_noface = 0
+    cnt_kept_err = 0
+    cnt_failed = 0
+
+    for sid, status, url, b64 in results:
+        if status == "updated":
+            cnt_updated += 1
+            new_u[sid] = url
+            new_b[sid] = b64
+        elif status == "unchanged":
+            cnt_unchanged += 1
+            new_u[sid] = url
+            new_b[sid] = b64
+        elif status == "noface":
+            cnt_noface += 1
+        elif status == "kept_err":
+            cnt_kept_err += 1
+            if url:
+                new_u[sid] = url
+            new_b[sid] = b64
+        else:
+            cnt_failed += 1
+
+    dt = time.time() - t0
+    print(
+        f"[BILI_AVATAR] Checked={len(VR_BILIBILI_MIDS)} | updated={cnt_updated} | "
+        f"unchanged={cnt_unchanged} | noface={cnt_noface} | kept_cached_err={cnt_kept_err} | "
+        f"failed={cnt_failed} | total={len(new_b)} ({dt:.1f}s)",
+        flush=True,
+    )
+
+    # Write 1 entry per line in sorted order so daily git diffs remain minimal
+    ts = payload["window"]["updated_at"]
+    sorted_keys = sorted(new_b.keys())
+    with open(STREAMER_AVATARS_JSON_PATH, "w", encoding="utf-8", newline="\n") as f:
+        f.write(f'{{"v":1,"updated_at":{json.dumps(ts, ensure_ascii=False)},"count":{len(sorted_keys)},"u":{{\n')
+        u_keys = [k for k in sorted_keys if k in new_u]
+        for idx, k in enumerate(u_keys):
+            comma = "," if idx + 1 < len(u_keys) else ""
+            f.write(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(new_u[k], ensure_ascii=False)}{comma}\n")
+        f.write('},"b":{\n')
+        for idx, k in enumerate(sorted_keys):
+            comma = "," if idx + 1 < len(sorted_keys) else ""
+            f.write(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(new_b[k], ensure_ascii=False)}{comma}\n")
+        f.write("}}\n")
+    print(
+        f"[OUT] Wrote streamer_avatars.json ({STREAMER_AVATARS_JSON_PATH.stat().st_size:,} B, {len(sorted_keys)} streamers)",
+        flush=True,
+    )
+
+
 def load_cache():
     if CACHE_PATH.exists():
         with gzip.open(CACHE_PATH, "rt", encoding="utf-8") as gz:
@@ -1809,7 +1988,8 @@ def main():
     parser.add_argument("--seed-from", type=str, default="", help="Seed v2 cache from local threads_raw.jsonl + posts_full.jsonl dir")
     parser.add_argument("--seed-end-ts", type=int, default=0, help="Override end_ts when seeding")
     parser.add_argument("--recompute-only", action="store_true", help="Recompute outputs from existing local cache without Tieba network fetch")
-    parser.add_argument("--sync-avatars", action="store_true", help="Also run incremental avatar fetch when using --recompute-only")
+    parser.add_argument("--sync-avatars", action="store_true", help="Also run incremental avatar fetch (Tieba users + Bilibili streamers) when using --recompute-only")
+    parser.add_argument("--sync-streamer-avatars", action="store_true", help="Sync only Bilibili streamer avatars when using --recompute-only")
     parser.add_argument("--skip-avatars", action="store_true", help="Skip avatar fetch during normal sync")
     args = parser.parse_args()
 
@@ -1829,6 +2009,9 @@ def main():
         payload, discussed, user_rows = compute_dashboard_outputs(store, roster, ext_roster, end_ts=end_ts)
         if args.sync_avatars:
             asyncio.run(sync_avatars(store, payload, user_rows, use_proxy=use_proxy, concurrency=args.concurrency))
+            asyncio.run(sync_streamer_avatars(payload, use_proxy=use_proxy, concurrency=min(args.concurrency, 6)))
+        elif args.sync_streamer_avatars:
+            asyncio.run(sync_streamer_avatars(payload, use_proxy=use_proxy, concurrency=min(args.concurrency, 6)))
         write_outputs(payload, discussed, user_rows, store)
         return
 
@@ -1844,7 +2027,11 @@ def main():
         try:
             asyncio.run(sync_avatars(store, payload, user_rows, use_proxy=use_proxy, concurrency=args.concurrency))
         except Exception as exc:
-            print(f"[WARN] Avatar sync failed (continuing): {exc}", file=sys.stderr, flush=True)
+            print(f"[WARN] Tieba user avatar sync failed (continuing): {exc}", file=sys.stderr, flush=True)
+        try:
+            asyncio.run(sync_streamer_avatars(payload, use_proxy=use_proxy, concurrency=min(args.concurrency, 6)))
+        except Exception as exc:
+            print(f"[WARN] Bilibili streamer avatar sync failed (continuing): {exc}", file=sys.stderr, flush=True)
     write_outputs(payload, discussed, user_rows, store)
 
 

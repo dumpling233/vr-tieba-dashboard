@@ -115,18 +115,23 @@ window.VRArena = (function () {
           <span>跨帖：<b>${item.tids}</b></span>
           <span>获赞：<b>${item.agR.toLocaleString()}</b></span>
         </div>
-        <div class="xs" style="margin-top:5px;">主推：<b>${A.esc(item.topS)}</b> (${item.topP}%) · ${A.esc(item.pType)}</div>
+        <div class="xs" style="margin-top:5px;display:flex;align-items:center;gap:4px;"><span>主推：</span>${item.topP > 0 ? A.renderStreamerAvatarHtml(item.topS, 16) : ''}<b>${A.esc(item.topS)}</b> (${item.topP}%) · ${A.esc(item.pType)}</div>
         ${topPost}
         <div class="xs" style="margin-top:6px;color:var(--primary);font-weight:600;">点击选为斗虫甲虫 / 乙虫 ⚔️</div>
       `;
     } else {
       const topFan = item.fans && item.fans[0] ? `${item.fans[0].name} (${item.fans[0].sc}分)` : '暂无';
       tip.innerHTML = `
-        <div class="between">
-          <strong style="font-size:14px;">${A.esc(item.id)}</strong>
-          <span class="mono" style="font-weight:700;color:${A.tierColor(item.dyn)};">DHI ${item.dyn.toFixed(1)} (#${item.dynRk})</span>
+        <div class="row" style="gap:9px;flex-wrap:nowrap;">
+          ${A.renderStreamerAvatarHtml(item.id, 38, A.tierColor(item.dyn))}
+          <div style="min-width:0;flex:1;">
+            <div class="between" style="flex-wrap:nowrap;">
+              <strong style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${A.esc(item.id)}</strong>
+              <span class="mono" style="font-weight:700;color:${A.tierColor(item.dyn)};flex-shrink:0;">DHI ${item.dyn.toFixed(1)} (#${item.dynRk})</span>
+            </div>
+            <div class="xs muted">${A.esc(item.gen)} · ${A.esc(item.st)} · ${A.esc(item.pat)}</div>
+          </div>
         </div>
-        <div class="xs muted">${A.esc(item.gen)} · ${A.esc(item.st)} · ${A.esc(item.pat)}</div>
         <div class="xs mono" style="margin-top:7px;display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;">
           <span>主帖：<b>${item.op}</b></span>
           <span>回复提及：<b>${item.rm.toLocaleString()}</b></span>
@@ -288,7 +293,10 @@ window.VRArena = (function () {
 
       const rk = it.dynRk || it.rk || (idx + 1);
       const zoomBoost = Math.min(1.3, 1 + (zoomFactor - 1) * 0.08);
-      const sz = Math.round((rk <= 3 ? (compact ? 32 : 38) : rk <= 15 ? (compact ? 26 : 30) : (compact ? 21 : 25)) * zoomBoost);
+      const baseSz = mode === 'streamers'
+        ? (rk <= 3 ? (compact ? 36 : 42) : rk <= 15 ? (compact ? 28 : 34) : (compact ? 23 : 28))
+        : (rk <= 3 ? (compact ? 32 : 38) : rk <= 15 ? (compact ? 26 : 30) : (compact ? 21 : 25));
+      const sz = Math.round(baseSz * zoomBoost);
 
       let ringCol = 'var(--border)';
       if (mode === 'users') {
@@ -298,7 +306,7 @@ window.VRArena = (function () {
         ringCol = rk <= 3 ? '#d97706' : rk <= 10 ? '#2563eb' : '#0891b2';
       }
       const zIdx = Math.max(1, 50 - Math.floor(idx / 6));
-      const avUrl = mode === 'users' ? A.getAvatarDataUrl(it.uid) : '';
+      const avUrl = mode === 'users' ? A.getAvatarDataUrl(it.uid) : A.getStreamerAvatarDataUrl(it.id);
       const label = mode === 'users' ? (it.name || '?') : it.id;
 
       if (inView) {
@@ -337,33 +345,22 @@ window.VRArena = (function () {
       btn.style.zIndex = String(zIdx);
       if (inView) btn.style.opacity = '1';
 
-      if (mode === 'users') {
-        btn.style.width = sz + 'px';
-        btn.style.height = sz + 'px';
-        const avatarKey = avUrl ? 'img:' + it.uid : 'mono:' + label[0];
-        if (btn.dataset.avKey !== avatarKey) {
-          btn.dataset.avKey = avatarKey;
-          const inner = avUrl
-            ? `<img src="${avUrl}" alt="${A.esc(label)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none;" />`
-            : `<span style="width:100%;height:100%;border-radius:50%;background:${A.hashColor(it.uid)};color:#fff;font-size:${Math.max(9, Math.round(sz * 0.42))}px;font-weight:700;display:flex;align-items:center;justify-content:center;pointer-events:none;">${A.esc(label[0] || '?')}</span>`;
-          const badge = rk <= 3 ? `<span style="position:absolute;top:-7px;right:-6px;font-size:11px;pointer-events:none;">${rk === 1 ? '🥇' : rk === 2 ? '🥈' : '🥉'}</span>` : '';
-          btn.innerHTML = inner + badge;
-        }
-      } else {
-        const bw = compact ? 44 : 54;
-        const bh = compact ? 22 : 26;
-        btn.style.width = bw + 'px';
-        btn.style.height = bh + 'px';
-        btn.style.borderRadius = '999px';
-        btn.style.background = 'var(--card)';
-        btn.style.color = 'var(--fg)';
-        btn.style.fontSize = (compact ? 10 : 11) + 'px';
-        btn.style.fontWeight = '600';
-        btn.style.padding = '0 4px';
-        btn.style.whiteSpace = 'nowrap';
-        btn.style.overflow = 'hidden';
-        btn.style.textOverflow = 'ellipsis';
-        if (btn.textContent !== label.slice(0, 3)) btn.textContent = label.slice(0, 3);
+      btn.style.width = sz + 'px';
+      btn.style.height = sz + 'px';
+      btn.style.borderRadius = '50%';
+      btn.style.padding = '0';
+      btn.style.overflow = 'visible';
+
+      const showStreamerTag = mode === 'streamers' && (rk <= 14 || zoomFactor >= 1.55);
+      const avatarKey = `${mode}:${avUrl ? 'img' : 'mono'}:${key}:${rk <= 3 ? rk : 0}:${showStreamerTag ? 1 : 0}`;
+      if (btn.dataset.avKey !== avatarKey) {
+        btn.dataset.avKey = avatarKey;
+        const inner = avUrl
+          ? `<img src="${avUrl}" alt="${A.esc(label)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none;display:block;" />`
+          : `<span style="width:100%;height:100%;border-radius:50%;background:${A.hashColor(it.uid || it.id)};color:#fff;font-size:${Math.max(9, Math.round(sz * 0.42))}px;font-weight:700;display:flex;align-items:center;justify-content:center;pointer-events:none;">${A.esc(label[0] || '?')}</span>`;
+        const badge = rk <= 3 ? `<span style="position:absolute;top:-7px;right:-6px;font-size:11px;pointer-events:none;">${rk === 1 ? '🥇' : rk === 2 ? '🥈' : '🥉'}</span>` : '';
+        const lblTag = showStreamerTag ? `<span class="arena-node-lbl">${A.esc(label.slice(0, 4))}</span>` : '';
+        btn.innerHTML = inner + badge + lblTag;
       }
     });
 
