@@ -183,123 +183,304 @@ window.VRPng = (function () {
     document.getElementById('png-modal-backdrop').classList.remove('hidden');
   }
 
-  // 1. User Profile Card PNG
+  function drawDonut(ctx, cx, cy, R, lw, prefs, topS, topP, pal) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.subtle;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+
+    let startAng = -Math.PI / 2;
+    let acc = 0;
+    (prefs || []).slice(0, 5).forEach((p, i) => {
+      const frac = Math.max(0, Math.min(100, Number(p.pct) || 0)) / 100;
+      if (frac <= 0) return;
+      const sweep = frac * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, startAng, startAng + sweep);
+      ctx.strokeStyle = DIM_HEX[i % DIM_HEX.length];
+      ctx.lineWidth = lw;
+      ctx.stroke();
+      startAng += sweep;
+      acc += frac;
+    });
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 18px ${MONO}`;
+    ctx.fillStyle = pal.fg;
+    ctx.fillText(`${Number(topP || 0).toFixed(1)}%`, cx, cy - 7);
+    ctx.font = `600 11px ${FONT}`;
+    ctx.fillStyle = pal.muted;
+    ctx.fillText(truncText(ctx, topS || '综合', R * 1.5), cx, cy + 12);
+  }
+
+  function drawCalendarHeatmap(ctx, x, y, w, daily, rgbTriplet, pal) {
+    const win = (window.VRApp && window.VRApp.state.DATA && window.VRApp.state.DATA.window) || {};
+    const n = (daily || []).length;
+    if (!n) return;
+    const maxV = Math.max(...daily, 1);
+    const endMatch = String(win.end || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+    const endDate = endMatch
+      ? new Date(Number(endMatch[1]), Number(endMatch[2]) - 1, Number(endMatch[3]))
+      : new Date();
+    const entries = daily.map((v, i) => {
+      const dt = new Date(endDate.getTime());
+      dt.setDate(endDate.getDate() - (n - 1 - i));
+      const dow = dt.getDay();
+      return { y: dt.getFullYear(), m: dt.getMonth() + 1, d: dt.getDate(), monCol: (dow + 6) % 7, v };
+    });
+    const first = entries[0], last = entries[entries.length - 1];
+    const rangeTxt = first.y === last.y
+      ? (first.m === last.m ? `${first.y}年${first.m}月` : `${first.y}年${first.m}月 – ${last.m}月`)
+      : `${first.y}年${first.m}月 – ${last.y}年${last.m}月`;
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `700 11.5px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText(`📅 ${rangeTxt}`, x, y + 6);
+
+    // Mini legend on right
+    const lvls = [pal.subtle, `rgba(${rgbTriplet},0.28)`, `rgba(${rgbTriplet},0.58)`, `rgba(${rgbTriplet},0.90)`];
+    ctx.textAlign = 'right'; ctx.font = `500 10px ${FONT}`; ctx.fillStyle = pal.muted;
+    ctx.fillText('高', x + w, y + 6);
+    lvls.forEach((col, i) => {
+      fillRoundRect(ctx, x + w - 16 - (3 - i) * 12, y + 1, 9, 9, 2, col);
+    });
+    ctx.fillText('低', x + w - 66, y + 6);
+
+    // Weekday headers
+    const gap = 4;
+    const cellW = (w - gap * 6) / 7;
+    const wLabels = ['一', '二', '三', '四', '五', '六', '日'];
+    wLabels.forEach((wl, col) => {
+      ctx.textAlign = 'center'; ctx.font = `600 10.5px ${FONT}`;
+      ctx.fillStyle = col >= 5 ? pal.c6 : pal.muted;
+      ctx.fillText(wl, x + col * (cellW + gap) + cellW / 2, y + 26);
+    });
+
+    // Cells
+    const padBefore = first.monCol;
+    const totalSlots = padBefore + n;
+    const numRows = Math.ceil(totalSlots / 7);
+    const cellH = numRows >= 6 ? 27 : 31;
+    entries.forEach((e, idx) => {
+      const slot = padBefore + idx;
+      const row = Math.floor(slot / 7);
+      const col = slot % 7;
+      const cx = x + col * (cellW + gap);
+      const cy = y + 38 + row * (cellH + gap);
+      const ratio = e.v > 0 ? Math.min(1, Math.sqrt(e.v / maxV)) : 0;
+      const bg = e.v > 0 ? `rgba(${rgbTriplet}, ${(0.16 + 0.78 * ratio).toFixed(2)})` : pal.subtle;
+      const isMStart = idx === 0 || e.d === 1;
+      fillRoundRect(ctx, cx, cy, cellW, cellH, 5, bg, isMStart ? pal.c1 : pal.border, isMStart ? 1.4 : 0.7);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = ratio > 0.50 ? '#ffffff' : pal.fg;
+      if (isMStart) {
+        ctx.font = `700 8.5px ${FONT}`;
+        ctx.fillText(`${e.m}月`, cx + cellW / 2, cy + cellH * 0.30);
+        ctx.font = `700 10.5px ${MONO}`;
+        ctx.fillText(String(e.d), cx + cellW / 2, cy + cellH * 0.70);
+      } else {
+        ctx.font = `600 10.5px ${MONO}`;
+        ctx.fillText(String(e.d), cx + cellW / 2, cy + cellH / 2 + 0.5);
+      }
+    });
+  }
+
+  // 1. Complete Full-Detail User Profile Card PNG (mirrors 100% of User Detail panel!)
   async function exportUserCard(u) {
     const A = window.VRApp;
     const pal = getPal();
-    const W = 680, H = 740;
+    const hots = (u.hot || []).slice(0, 6);
+    const hotBoxH = 54 + Math.max(1, hots.length) * 30;
+    const W = 740;
+    const H = 1166 + hotBoxH + 44;
     const { c, ctx } = createCanvas(W, H);
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Header Card
-    fillRoundRect(ctx, 20, 20, W - 40, 128, 14, pal.card, pal.border);
+    // 1) Header Card
+    fillRoundRect(ctx, 20, 20, W - 40, 130, 14, pal.card, pal.border);
     const tier = A.getUserTier(u);
-    await drawCircleAvatar(ctx, 74, 84, 34, A.getAvatarDataUrl(u.uid), u.name, A.hashColor(u.uid), tier.color);
+    await drawCircleAvatar(ctx, 76, 85, 36, A.getAvatarDataUrl(u.uid), u.name, A.hashColor(u.uid), tier.color);
 
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 22px ${FONT}`;
-    ctx.fillStyle = pal.fg;
-    ctx.fillText(truncText(ctx, u.name, 340), 124, 60);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `700 22px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText(truncText(ctx, u.name, 360), 128, 56);
 
-    ctx.font = `600 13px ${FONT}`;
-    ctx.fillStyle = tier.color;
-    ctx.fillText(`${tier.icon} ${tier.label} · 超过 ${tier.pctBeat.toFixed(1)}% 活跃吧友`, 124, 88);
+    ctx.font = `700 13px ${FONT}`; ctx.fillStyle = tier.color;
+    ctx.fillText(`${tier.icon} ${tier.label}  ·  超过 ${tier.pctBeat.toFixed(1)}% 活跃吧友`, 128, 86);
 
-    ctx.font = `500 12px ${FONT}`;
-    ctx.fillStyle = pal.muted;
-    ctx.fillText(`Lv.${u.lvl || 0} · ${u.role} · ${u.pType} · UID:${u.uid}`, 124, 114);
+    ctx.font = `500 12px ${FONT}`; ctx.fillStyle = pal.muted;
+    ctx.fillText(`Lv.${u.lvl || 0} · ${u.role} · ${u.pType} · UID:${u.uid}`, 128, 114);
 
     ctx.textAlign = 'right';
-    ctx.font = `800 34px ${MONO}`;
-    ctx.fillStyle = pal.c3;
-    ctx.fillText((u.dyn != null ? u.dyn : u.uai).toFixed(2), W - 40, 74);
-    ctx.font = `600 12px ${MONO}`;
-    ctx.fillStyle = pal.muted;
-    ctx.fillText(`VR-UAI #${u.dynRk || u.rk} (发言#${u.rn})`, W - 40, 108);
+    ctx.font = `800 34px ${MONO}`; ctx.fillStyle = pal.c3;
+    ctx.fillText((u.dyn != null ? u.dyn : u.uai).toFixed(2), W - 40, 72);
+    ctx.font = `600 12px ${MONO}`; ctx.fillStyle = pal.muted;
+    ctx.fillText(`VR-UAI #${u.dynRk || u.rk}（发言 #${u.rn}）`, W - 40, 108);
 
-    // 4 KPI Tiles
+    // 2) 4 KPI Tiles
     const kpis = [
-      ['发帖数', String(u.th)],
-      ['回帖+楼中楼', (u.fl + u.lz).toLocaleString()],
-      ['跨帖广度', u.tids + ' 帖'],
+      ['发帖 / 回帖', `${u.th} / ${(u.fl + u.lz).toLocaleString()}`],
+      ['跨帖广度', `${u.tids} 帖`],
       ['累计获赞', u.agR.toLocaleString()],
+      ['活跃天 / 7日势头', `${u.days}天 · ${u.tr7.toFixed(2)}×`],
     ];
     const kw = (W - 40 - 30) / 4;
     kpis.forEach(([lbl, val], i) => {
       const kx = 20 + i * (kw + 10);
       fillRoundRect(ctx, kx, 162, kw, 68, 10, pal.card, pal.border);
       ctx.textAlign = 'center';
-      ctx.font = `500 11.5px ${FONT}`;
-      ctx.fillStyle = pal.muted;
+      ctx.font = `500 11.5px ${FONT}`; ctx.fillStyle = pal.muted;
       ctx.fillText(lbl, kx + kw / 2, 184);
-      ctx.font = `700 19px ${MONO}`;
-      ctx.fillStyle = pal.fg;
+      ctx.font = `700 17.5px ${MONO}`; ctx.fillStyle = pal.fg;
       ctx.fillText(val, kx + kw / 2, 210);
     });
 
-    // Left: Radar Card | Right: Streamer Preferences Card
-    fillRoundRect(ctx, 20, 244, 326, 286, 12, pal.card, pal.border);
+    // 3) Full Streamer Preference Card (Donut Chart + Top 5 Granular Breakdown)
+    fillRoundRect(ctx, 20, 242, W - 40, 296, 12, pal.card, pal.border);
     ctx.textAlign = 'left';
-    ctx.font = `700 13.5px ${FONT}`;
-    ctx.fillStyle = pal.fg;
-    ctx.fillText('五维活跃度雷达图（0–100）', 36, 268);
-    drawRadar(ctx, 183, 398, 72, u.s, A.UDIM_NAMES, pal.c3, pal);
-
-    fillRoundRect(ctx, 358, 244, 302, 286, 12, pal.card, pal.border);
-    ctx.textAlign = 'left';
-    ctx.font = `700 13.5px ${FONT}`;
-    ctx.fillStyle = pal.fg;
-    ctx.fillText('主播讨论偏好 Top 5', 374, 268);
+    ctx.font = `700 14px ${FONT}`; ctx.fillStyle = pal.fg;
     const prefs = (u.prefs || []).slice(0, 5);
+    ctx.fillText(`主播讨论偏好分布（Top ${prefs.length}）`, 36, 266);
+
+    drawDonut(ctx, 114, 396, 52, 18, prefs, u.topS, u.topP, pal);
+
     if (!prefs.length) {
-      ctx.font = `500 12px ${FONT}`;
-      ctx.fillStyle = pal.muted;
-      ctx.fillText('发言未明显聚焦单一主播', 374, 315);
+      ctx.textAlign = 'left'; ctx.font = `500 12.5px ${FONT}`; ctx.fillStyle = pal.muted;
+      ctx.fillText('发言未明显聚焦单一主播（以综合吃瓜/公共议题为主）', 206, 396);
     } else {
       prefs.forEach((p, i) => {
-        const py = 296 + i * 44;
-        ctx.textAlign = 'left';
-        ctx.font = `600 13px ${FONT}`;
-        ctx.fillStyle = pal.fg;
-        ctx.fillText(`${i + 1}. ${p.id}`, 374, py);
-        ctx.textAlign = 'right';
-        ctx.font = `700 12.5px ${MONO}`;
-        ctx.fillStyle = DIM_HEX[i % DIM_HEX.length];
-        ctx.fillText(`${p.pct}% (${p.sc}分)`, 644, py);
-        fillRoundRect(ctx, 374, py + 11, 270, 8, 4, pal.subtle);
-        fillRoundRect(ctx, 374, py + 11, Math.max(8, 270 * Math.min(1, p.pct / 100)), 8, 4, DIM_HEX[i % DIM_HEX.length]);
+        const py = 294 + i * 48;
+        ctx.textAlign = 'left'; ctx.font = `700 13px ${FONT}`; ctx.fillStyle = pal.fg;
+        ctx.fillText(`${i + 1}. ${p.id}`, 206, py);
+        ctx.textAlign = 'right'; ctx.font = `700 12.5px ${MONO}`; ctx.fillStyle = DIM_HEX[i % DIM_HEX.length];
+        ctx.fillText(`${p.pct}% (${p.sc}分)`, W - 36, py);
+        fillRoundRect(ctx, 206, py + 10, W - 242, 7, 3.5, pal.subtle);
+        fillRoundRect(ctx, 206, py + 10, Math.max(8, (W - 242) * Math.min(1, p.pct / 100)), 7, 3.5, DIM_HEX[i % DIM_HEX.length]);
+        ctx.textAlign = 'left'; ctx.font = `500 10.5px ${MONO}`; ctx.fillStyle = pal.muted;
+        ctx.fillText(`专帖 ${p.op} · 显提及 ${p.exp} · 隐参与 ${p.imp} · 活跃 ${p.days}天`, 206, py + 28);
       });
     }
 
-    // Bottom: Hot Posts & Activity
-    fillRoundRect(ctx, 20, 544, W - 40, 152, 12, pal.card, pal.border);
-    ctx.textAlign = 'left';
-    ctx.font = `700 13.5px ${FONT}`;
-    ctx.fillStyle = pal.fg;
-    ctx.fillText(`近30天代表性主帖（活跃 ${u.days}/30 天 · 近7日势头 ${u.tr7.toFixed(2)}×）`, 36, 568);
-    const hots = (u.hot || []).slice(0, 3);
+    // 4) Middle 2-Col Row: Left = 5-Dim Radar | Right = Speech Composition + Median Comparison
+    fillRoundRect(ctx, 20, 550, 344, 304, 12, pal.card, pal.border);
+    ctx.textAlign = 'left'; ctx.font = `700 13.5px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText('五维活跃度雷达图（0–100）', 36, 574);
+    drawRadar(ctx, 192, 718, 72, u.s, A.UDIM_NAMES, pal.c3, pal);
+
+    // Right Top: Speech Composition Stacked Bar
+    fillRoundRect(ctx, 376, 550, 344, 96, 12, pal.card, pal.border);
+    ctx.textAlign = 'left'; ctx.font = `700 13px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText('发言形态构成', 392, 572);
+    ctx.textAlign = 'right'; ctx.font = `600 11.5px ${MONO}`; ctx.fillStyle = pal.muted;
+    ctx.fillText(`总计 ${u.tot.toLocaleString()} 条`, W - 36, 572);
+    const compSegs = [
+      { label: '主题帖', val: u.th, col: pal.c1 },
+      { label: '主楼回复', val: u.fl, col: pal.c3 },
+      { label: '楼中楼', val: u.lz, col: pal.c2 },
+    ];
+    const cTot = compSegs.reduce((s, x) => s + x.val, 0) || 1;
+    let cxBar = 392;
+    const barTotW = 312;
+    fillRoundRect(ctx, cxBar, 590, barTotW, 12, 6, pal.subtle);
+    compSegs.forEach(seg => {
+      const sw = (seg.val / cTot) * barTotW;
+      if (sw > 1.5) {
+        fillRoundRect(ctx, cxBar, 590, sw, 12, 4, seg.col);
+        cxBar += sw;
+      }
+    });
+    compSegs.forEach((seg, i) => {
+      const lx = 392 + i * 105;
+      ctx.textAlign = 'left'; ctx.font = `600 11px ${FONT}`; ctx.fillStyle = seg.col;
+      ctx.fillText(`● ${seg.label} ${Math.round((100 * seg.val) / cTot)}%`, lx, 622);
+    });
+
+    // Right Bottom: Site Median Comparison
+    fillRoundRect(ctx, 376, 656, 344, 198, 12, pal.card, pal.border);
+    ctx.textAlign = 'left'; ctx.font = `700 13px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText('与全吧活跃中位数对比', 392, 678);
+    ctx.textAlign = 'right'; ctx.font = `500 10.5px ${FONT}`; ctx.fillStyle = pal.muted;
+    ctx.fillText('竖线 = 中位基准', W - 36, 678);
+
+    const med = (A.state.DATA && A.state.DATA.user_medians && A.state.DATA.user_medians.active) || { rep: 7, tids: 6, agR: 10, uai: 7.7 };
+    const medItems = [
+      { label: '回帖+楼中楼', val: u.fl + u.lz, base: Math.max(med.rep || 7, 1) },
+      { label: '跨帖广度', val: u.tids, base: Math.max(med.tids || 6, 1) },
+      { label: '累计获赞', val: u.agR, base: Math.max(med.agR || 10, 1) },
+      { label: 'VR-UAI 指数', val: Number((u.dyn != null ? u.dyn : u.uai).toFixed(1)), base: Math.max(med.uai || 7.7, 1) },
+    ];
+    medItems.forEach((it, i) => {
+      const my = 706 + i * 36;
+      const ratio = it.val / it.base;
+      const col = ratio >= 2 ? pal.c5 : ratio >= 1 ? pal.c1 : pal.muted;
+      const ratioTxt = ratio >= 1 ? `${ratio.toFixed(1)}×` : `${Math.round(ratio * 100)}%`;
+      const denom = Math.log1p(Math.max(it.val, it.base * 12)) || 1;
+      const pctB = Math.min(1, Math.log1p(it.val) / denom);
+      const baseX = 392 + 312 * Math.min(0.92, Math.log1p(it.base) / denom);
+      ctx.textAlign = 'left'; ctx.font = `500 11.5px ${FONT}`; ctx.fillStyle = pal.muted;
+      ctx.fillText(it.label, 392, my);
+      ctx.textAlign = 'right'; ctx.font = `700 11.5px ${MONO}`; ctx.fillStyle = col;
+      ctx.fillText(`${it.val.toLocaleString()} vs ${it.base} (${ratioTxt})`, W - 36, my);
+      fillRoundRect(ctx, 392, my + 10, 312, 8, 4, pal.subtle);
+      fillRoundRect(ctx, 392, my + 10, Math.max(6, 312 * pctB), 8, 4, col);
+      ctx.fillStyle = pal.fg;
+      ctx.fillRect(baseX - 1, my + 8, 2, 12);
+    });
+
+    // 5) 30-Day Activity Sparkline + Full 7-Column Calendar Heatmap
+    fillRoundRect(ctx, 20, 866, W - 40, 288, 12, pal.card, pal.border);
+    ctx.textAlign = 'left'; ctx.font = `700 13.5px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText(`30 天活跃轨迹与出勤日历热力图（活跃 ${u.days}/30 天）`, 36, 890);
+
+    // Left: 30-day sparkline
+    const daily = u.daily || [];
+    const dMax = Math.max(...daily, 1);
+    const sx = 36, sy = 924, sw = 304, sh = 180;
+    fillRoundRect(ctx, sx, sy - 8, sw, sh + 34, 8, pal.bg, pal.border, 0.8);
+    ctx.beginPath();
+    daily.forEach((v, i) => {
+      const px = sx + 10 + (i / 29) * (sw - 20);
+      const py = sy + sh - 10 - (v / dMax) * (sh - 24);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.strokeStyle = pal.c3; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.lineTo(sx + sw - 10, sy + sh - 10);
+    ctx.lineTo(sx + 10, sy + sh - 10);
+    ctx.closePath();
+    ctx.fillStyle = pal.c3 + '28'; ctx.fill();
+    const dLabels = (A.state.DATA && A.state.DATA.window && A.state.DATA.window.date_labels) || [];
+    [0, 7, 14, 21, 29].forEach(idx => {
+      const lx = sx + 10 + (idx / 29) * (sw - 20);
+      ctx.textAlign = idx === 0 ? 'left' : idx === 29 ? 'right' : 'center';
+      ctx.font = `500 10px ${MONO}`; ctx.fillStyle = pal.muted;
+      ctx.fillText(dLabels[idx] || '', lx, sy + sh + 12);
+    });
+
+    // Right: Full 7-col Calendar Heatmap
+    drawCalendarHeatmap(ctx, 362, 916, 342, daily, '124, 58, 237', pal);
+
+    // 6) Representative Authored Threads (up to 6)
+    fillRoundRect(ctx, 20, 1166, W - 40, hotBoxH, 12, pal.card, pal.border);
+    ctx.textAlign = 'left'; ctx.font = `700 13.5px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText(`近30天代表性发帖（按回复数 Top ${hots.length}）`, 36, 1190);
     if (!hots.length) {
-      ctx.font = `500 12px ${FONT}`;
-      ctx.fillStyle = pal.muted;
-      ctx.fillText('近30天以回帖/楼中楼互动为主，无发起主题帖', 36, 610);
+      ctx.font = `500 12px ${FONT}`; ctx.fillStyle = pal.muted;
+      ctx.fillText('近30天以回帖/楼中楼互动为主，无发起主题帖', 36, 1226);
     } else {
       hots.forEach((h, i) => {
-        const hy = 598 + i * 32;
-        ctx.textAlign = 'left';
-        ctx.font = `500 12.5px ${FONT}`;
-        ctx.fillStyle = pal.fg;
-        ctx.fillText(`• ${truncText(ctx, h.t, 450)}`, 36, hy);
-        ctx.textAlign = 'right';
-        ctx.font = `500 11.5px ${MONO}`;
-        ctx.fillStyle = pal.muted;
+        const hy = 1222 + i * 30;
+        ctx.textAlign = 'left'; ctx.font = `500 12.5px ${FONT}`; ctx.fillStyle = pal.fg;
+        ctx.fillText(`${i + 1}. ${truncText(ctx, h.t, 495)}`, 36, hy);
+        ctx.textAlign = 'right'; ctx.font = `500 11.5px ${MONO}`; ctx.fillStyle = pal.muted;
         ctx.fillText(`${h.d} · ${h.r}回 · ${h.v.toLocaleString()}浏览`, W - 36, hy);
       });
     }
 
     drawFooter(ctx, W, H, pal);
-    openModal(`${u.name} · 吧友战报卡`, `vr_uai_${u.name}.png`, c);
+    openModal(`${u.name} · 吧友完整战报图`, `vr_uai_full_${u.name}.png`, c);
   }
 
   // 2. Streamer Profile Card PNG
