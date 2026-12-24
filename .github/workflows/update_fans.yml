@@ -1,0 +1,94 @@
+name: Update VR Fans Constellation Data
+
+on:
+  schedule:
+    # Daily at 20:05 UTC (04:05 UTC+8 Beijing time)
+    - cron: '5 20 * * *'
+  workflow_dispatch:
+    inputs:
+      recompute_only:
+        description: 'Skip live Bilibili crawl and recompute fans_data/ from cached SQLite DB'
+        type: boolean
+        default: false
+      concurrency:
+        description: 'Async fetch concurrency (default 2)'
+        type: string
+        default: '2'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vr-fans-update
+  cancel-in-progress: false
+
+jobs:
+  update-fans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      PYTHONIOENCODING: utf-8
+      FANS_HASH_SALT: ${{ secrets.FANS_HASH_SALT || 'vr-fans-constellation-v1-salt' }}
+      BILI_COOKIE: ${{ secrets.BILI_COOKIE || '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore and persist private raw SQLite cache
+        uses: actions/cache@v4
+        with:
+          path: cache/fans_raw.sqlite.gz
+          key: fans-db-${{ github.run_id }}
+          restore-keys: |
+            fans-db-
+
+      - name: Decompress cached SQLite database
+        run: |
+          mkdir -p cache
+          if [ -f cache/fans_raw.sqlite.gz ]; then
+            gunzip -c cache/fans_raw.sqlite.gz > cache/fans_raw.sqlite
+            ls -lh cache/fans_raw.sqlite
+          else
+            echo "No existing fans_raw.sqlite.gz cache found; starting fresh database."
+          fi
+
+      - name: Collect daily fans snapshot and compute constellation analytics
+        run: |
+          CONC="${{ inputs.concurrency || '2' }}"
+          EXTRA_ARGS="--concurrency ${CONC}"
+          if [ "${{ inputs.recompute_only }}" = "true" ]; then
+            EXTRA_ARGS="${EXTRA_ARGS} --recompute-only"
+          fi
+          python -u scripts/update_fans.py $EXTRA_ARGS
+
+      - name: Re-compress SQLite database for private cache persistence
+        run: |
+          if [ -f cache/fans_raw.sqlite ]; then
+            gzip -c cache/fans_raw.sqlite > cache/fans_raw.sqlite.gz.tmp
+            mv cache/fans_raw.sqlite.gz.tmp cache/fans_raw.sqlite.gz
+            ls -lh cache/fans_raw.sqlite.gz
+          fi
+
+      - name: Commit and push updated fans_data JSON files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A fans_data/
+          if git diff --cached --quiet; then
+            echo "No fans_data changes to commit."
+          else
+            TS=$(TZ=Asia/Shanghai date "+%Y-%m-%d %H:%M UTC+8")
+            git commit -m "chore(fans): auto-update fans constellation (${TS})"
+            git pull --rebase
+            git push
+          fi

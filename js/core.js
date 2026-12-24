@@ -332,6 +332,8 @@ window.VRApp = (function () {
     else if (state.currentTab === 'structure') {
       renderStructureTab();
       if (window.VRVisuals) window.VRVisuals.render();
+    } else if (state.currentTab === 'fans') {
+      if (window.VRFans) window.VRFans.render();
     }
   }
 
@@ -454,8 +456,12 @@ window.VRApp = (function () {
   // ==================== NAVIGATION & JUMPS ====================
   function switchTab(target) {
     state.currentTab = target;
+    if (target !== 'fans') {
+      const fTip = document.getElementById('fans-trend-tooltip');
+      if (fTip) fTip.classList.add('hidden');
+    }
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === target));
-    ['leaderboard', 'users', 'arena', 'battle', 'hotposts', 'trends', 'structure', 'method'].forEach(t => {
+    ['leaderboard', 'users', 'arena', 'battle', 'hotposts', 'trends', 'structure', 'fans', 'method'].forEach(t => {
       const el = document.getElementById('tab-' + t);
       if (el) {
         const show = t === target;
@@ -484,6 +490,9 @@ window.VRApp = (function () {
     } else if (target === 'structure') {
       renderStructureTab();
       if (window.VRVisuals) window.VRVisuals.render();
+    } else if (target === 'fans') {
+      ensureStreamerAvatarsLoaded();
+      if (window.VRFans) window.VRFans.render();
     }
   }
 
@@ -1873,6 +1882,7 @@ window.VRApp = (function () {
       const next = cur === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('vr-dhi-theme', next);
+      if (state.currentTab === 'fans' && window.VRFans) window.VRFans.render();
     });
 
     document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -2072,8 +2082,11 @@ window.VRApp = (function () {
       const tag = (e.target && e.target.tagName) || '';
       if (e.key === 'Escape') {
         const pngModal = document.getElementById('png-modal-backdrop');
+        const fansMatrixModal = document.getElementById('fans-matrix-backdrop');
         if (pngModal && !pngModal.classList.contains('hidden')) {
           pngModal.classList.add('hidden');
+        } else if (fansMatrixModal && !fansMatrixModal.classList.contains('hidden')) {
+          if (window.VRFans) window.VRFans.closeMatrix();
         } else {
           closeDetailModal();
         }
@@ -2089,6 +2102,7 @@ window.VRApp = (function () {
       resizeTimer = setTimeout(() => {
         if (state.currentTab === 'trends' && state.DATA) renderTrendsTab();
         if (state.currentTab === 'arena' && window.VRArena) window.VRArena.render();
+        if (state.currentTab === 'fans' && window.VRFans && window.VRFans.onResize) window.VRFans.onResize();
       }, 160);
     });
   }
@@ -2118,6 +2132,7 @@ window.VRApp = (function () {
       if (window.VRArena) window.VRArena.init();
       if (window.VRBattle) window.VRBattle.init();
       if (window.VRVisuals) window.VRVisuals.init();
+      if (window.VRFans) window.VRFans.init();
     } catch (err) {
       banner.style.color = 'var(--error)';
       banner.textContent = '数据文件 data.json 加载失败：' + err.message + '（请通过线上网址或本地静态服务器访问）';
@@ -2150,6 +2165,7 @@ window.VRApp = (function () {
     switchTab,
     jumpToUser,
     jumpToStreamer,
+    openDetailModal: jumpToStreamer,
     setBattleFighter,
     sendToBattleAsA,
     updateBattlePill,

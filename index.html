@@ -638,6 +638,203 @@
       touch-action: none;
     }
     .sphere-stage:active { cursor: grabbing; }
+
+    /* Fans Constellation & 5x5 Medal Overlap Matrix */
+    .fans-graph-stage { height: 540px; }
+    .fans-ctrl-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .fans-density-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 210px;
+      max-width: 290px;
+      flex: 1;
+    }
+    .fans-density-box input[type="range"] { width: 120px; flex: 1; }
+    .fans-graph-search-box { position: relative; min-width: 190px; max-width: 260px; flex: 1; }
+    .fans-graph-search-box input[type="text"] { width: 100%; }
+    .fans-anchor-card {
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+    .fans-medal-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--primary-soft);
+      color: var(--primary);
+      white-space: nowrap;
+    }
+    .fans-tier-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+    .fans-notice-bar {
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--primary-soft);
+      border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+      font-size: 12px;
+      color: var(--fg);
+      line-height: 1.5;
+    }
+    .matrix-scroll {
+      width: 100%;
+      overflow-x: auto;
+      overflow-y: visible;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 4px;
+    }
+    .matrix-table {
+      width: 100%;
+      min-width: 650px;
+      border-collapse: separate;
+      border-spacing: 5px;
+      table-layout: fixed;
+    }
+    .matrix-table thead tr { background: transparent; border-bottom: none; }
+    .matrix-table tbody tr { border-bottom: none; cursor: default; }
+    .matrix-table tbody tr:hover { background: transparent; }
+    .matrix-table th {
+      padding: 6px 6px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+    .matrix-table th:first-child { width: 110px; text-align: left; padding-left: 10px; }
+    .matrix-table th:last-child, .matrix-table td:last-child { padding-right: 6px; }
+    .matrix-table td { padding: 0; vertical-align: stretch; white-space: normal; }
+    .matrix-row-hdr {
+      padding: 8px 9px !important;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      vertical-align: middle !important;
+    }
+    .matrix-cell {
+      width: 100%;
+      min-height: 92px;
+      padding: 7px 6px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border-soft);
+      background: var(--bg);
+      color: var(--fg);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+      font-family: inherit;
+    }
+    .matrix-cell:hover {
+      transform: translateY(-1px);
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10);
+    }
+    .matrix-cell.active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-soft), 0 4px 14px rgba(37, 99, 235, 0.22);
+    }
+    .matrix-cell-empty {
+      cursor: default;
+      opacity: 0.45;
+      min-height: 92px;
+    }
+    .matrix-cell-empty:hover { transform: none; border-color: var(--border-soft); box-shadow: none; }
+    .matrix-cell-name {
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.2;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .matrix-cell-score {
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+    .matrix-cell-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      line-height: 1.15;
+    }
+    .matrix-top5-panel {
+      padding: 12px 14px;
+      border-radius: 11px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .matrix-top5-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .matrix-top5-item {
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: var(--card);
+      border: 1px solid var(--border-soft);
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s, transform 0.12s;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .matrix-top5-item:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      transform: translateY(-1px);
+    }
+    .fans-empty-state {
+      padding: 36px 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .fans-lb-bar { width: 110px; }
+    .fans-method-formula {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--border-soft);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: var(--primary);
+      overflow-x: auto;
+    }
     .treemap-box {
       position: relative;
       width: 100%;
@@ -783,6 +980,7 @@
       .battle-radar-slot { grid-column: 1 / -1; order: 3; }
       .sphere-layout { grid-template-columns: minmax(0, 1fr); }
       .sphere-stage { height: 400px; }
+      .fans-graph-stage { height: 420px; }
       .bento-kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 860px) {
@@ -829,6 +1027,12 @@
       .fighter-card { padding: 10px 8px; }
       .battle-bar-pair { grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr); gap: 5px; }
       .sphere-stage { height: 350px; }
+      .fans-graph-stage { height: 360px; }
+      .fans-density-box { min-width: 100%; max-width: 100%; }
+      .fans-graph-search-box { min-width: 100%; max-width: 100%; }
+      .matrix-table { min-width: 580px; border-spacing: 4px; }
+      .matrix-table th:first-child { width: 92px; padding-left: 6px; }
+      .matrix-cell, .matrix-cell-empty { min-height: 84px; padding: 5px 4px; }
       .treemap-box { height: 320px; }
       .card-wall-grid { grid-template-columns: minmax(0, 1fr); }
       h1 { font-size: 17px; }
@@ -856,6 +1060,7 @@
           <button data-tab="hotposts" class="btn tab-btn">爆帖榜</button>
           <button data-tab="trends" class="btn tab-btn">30天趋势</button>
           <button data-tab="structure" class="btn tab-btn">全景图谱</button>
+          <button data-tab="fans" class="btn tab-btn">粉丝团星图</button>
           <button data-tab="method" class="btn tab-btn">指标说明</button>
         </div>
         <div class="header-tools">
@@ -1351,7 +1556,273 @@
         </section>
       </main>
 
-      <!-- ==================== TAB 8: METHODOLOGY ==================== -->
+      <!-- ==================== TAB 8: FANS CONSTELLATION (粉丝团星图) ==================== -->
+      <main id="tab-fans" class="hidden stack-md">
+        <section id="fans-status-banner" class="card fans-empty-state">
+          <div class="sm" style="font-weight:600;">正在加载粉丝团星图数据…</div>
+          <div class="xs muted">按需拉取 B 站直播粉丝团亮牌重合度聚合数据（零明文观众 UID）</div>
+        </section>
+
+        <div id="fans-content" class="hidden stack-md">
+          <!-- Top KPI Strip (5 cards) -->
+          <section class="kpi-grid">
+            <div class="card card-pad">
+              <div class="xs muted">覆盖主播数</div>
+              <div id="fans-kpi-streamers" class="kpi-val mono">-</div>
+              <div id="fans-kpi-streamers-sub" class="xs muted">-</div>
+            </div>
+            <div class="card card-pad">
+              <div class="xs muted">窗口去重亮牌观众</div>
+              <div id="fans-kpi-users" class="kpi-val mono" style="color:var(--c1);">-</div>
+              <div id="fans-kpi-users-sub" class="xs muted">-</div>
+            </div>
+            <div class="card card-pad">
+              <div class="xs muted">跨房观众占比</div>
+              <div id="fans-kpi-cross" class="kpi-val mono" style="color:var(--c3);">-</div>
+              <div id="fans-kpi-cross-sub" class="xs muted">-</div>
+            </div>
+            <div class="card card-pad">
+              <div class="xs muted">累计观测天数</div>
+              <div id="fans-kpi-days" class="kpi-val mono" style="color:var(--c5);">-</div>
+              <div id="fans-kpi-days-sub" class="xs muted">-</div>
+            </div>
+            <div class="card card-pad">
+              <div class="xs muted">最新采集日期</div>
+              <div id="fans-kpi-date" class="kpi-val mono" style="color:var(--c2);">-</div>
+              <div id="fans-kpi-date-sub" class="xs muted">-</div>
+            </div>
+          </section>
+
+          <!-- Sub-view Switcher Bar -->
+          <section class="card card-pad">
+            <div class="between">
+              <div class="scroll-row">
+                <button data-fview="graph" class="btn btn-sm fans-sub-btn active">✨ 全景关系星图</button>
+                <button data-fview="trends" class="btn btn-sm fans-sub-btn">📊 粉丝团活跃榜与趋势</button>
+                <button data-fview="method" class="btn btn-sm fans-sub-btn">📐 关联算法说明</button>
+              </div>
+              <span id="fans-window-meta" class="xs muted mono">-</span>
+            </div>
+          </section>
+
+          <!-- Sub-view 1: Obsidian 2D Force-Directed Constellation Graph -->
+          <div id="fans-view-graph" class="stack-md">
+            <section class="card card-pad stack-md">
+              <div class="between">
+                <div>
+                  <h2>✨ B 站粉丝团关联星图（去偏置贝叶斯平滑 2D 力导向图谱）</h2>
+                  <p class="xs muted">节点大小 = 窗口亮牌规模（√映射）、光环色 = 期数家族、边粗细 = 对称平滑对数倍率；点击节点锁定关联星群，双击节点直开 5×5 勋章重合矩阵</p>
+                </div>
+                <div class="row" style="gap:6px;">
+                  <button id="fans-zoom-in" class="btn btn-sm" title="放大">＋</button>
+                  <button id="fans-zoom-out" class="btn btn-sm" title="缩小">－</button>
+                  <button id="fans-reheat-btn" class="btn btn-sm" title="重新激活力导向弹性排布">✨ 重排物理</button>
+                  <button id="fans-reset-btn" class="btn btn-sm">↺ 重置视图</button>
+                  <button id="fans-export-graph-btn" class="btn btn-sm">📤 导出星图</button>
+                </div>
+              </div>
+
+              <!-- Window & Tier Pills -->
+              <div class="between divider">
+                <div class="scroll-row">
+                  <span class="xs muted" style="white-space:nowrap;">观测窗口:</span>
+                  <button data-fwin="7d" class="btn btn-sm fans-win-btn">近7天</button>
+                  <button data-fwin="30d" class="btn btn-sm fans-win-btn active">近30天</button>
+                  <button data-fwin="90d" class="btn btn-sm fans-win-btn">近90天</button>
+                  <button data-fwin="all" class="btn btn-sm fans-win-btn">全量累计</button>
+                </div>
+                <div class="scroll-row">
+                  <span class="xs muted" style="white-space:nowrap;">粉丝层级:</span>
+                  <button data-ftier="all" class="btn btn-sm fans-tier-btn active">全量亮牌</button>
+                  <button data-ftier="casual" class="btn btn-sm fans-tier-btn">1–10级轻度</button>
+                  <button data-ftier="mid" class="btn btn-sm fans-tier-btn">11–20级中坚</button>
+                  <button data-ftier="core" class="btn btn-sm fans-tier-btn">21+核心粉</button>
+                  <button data-ftier="guard" class="btn btn-sm fans-tier-btn">🚢 大航海</button>
+                </div>
+              </div>
+
+              <!-- Edge Density Slider + Streamer Search/Locate -->
+              <div class="fans-ctrl-row divider">
+                <div class="fans-density-box">
+                  <span class="xs muted" style="white-space:nowrap;">连线密度</span>
+                  <input id="fans-density-slider" type="range" min="0" max="100" value="35" />
+                  <span id="fans-density-label" class="xs mono" style="font-weight:600;white-space:nowrap;">默认骨干</span>
+                </div>
+                <div class="row" style="gap:10px;flex:1;justify-content:flex-end;">
+                  <span id="fans-edge-count" class="xs muted mono">连线 -</span>
+                  <div class="fans-graph-search-box">
+                    <input id="fans-graph-search" type="text" placeholder="🔍 搜索/定位主播或粉丝牌..." autocomplete="off" />
+                    <div id="fans-graph-search-list" class="combo-list hidden"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Graph Canvas + Right-hand Anchor Panel -->
+              <div class="sphere-layout" style="align-items:start;">
+                <div id="fans-graph-stage" class="sphere-stage fans-graph-stage">
+                  <canvas id="fans-graph-canvas" style="width:100%;height:100%;display:block;"></canvas>
+                </div>
+                <div id="fans-anchor-panel" class="fans-anchor-card">
+                  <div class="xs muted">点击星图中任意主播节点，查看 5 档勋章构成、一度关联星群排行与完整 5×5 勋章重合矩阵。</div>
+                </div>
+              </div>
+
+              <!-- Group Color Legend -->
+              <div class="between xs muted">
+                <div id="fans-graph-legend" class="row" style="gap:10px;"></div>
+                <span>交互：按住节点弹性拖拽 · 空白处拖动平移 · 滚轮缩放 · 双击节点开 5×5 矩阵</span>
+              </div>
+            </section>
+          </div>
+
+          <!-- Sub-view 2: Streamer Fans Leaderboard & Daily Trends -->
+          <div id="fans-view-trends" class="hidden stack-md">
+            <!-- Multi-Streamer Daily Trend Chart -->
+            <section class="card card-pad stack-md">
+              <div class="between">
+                <div>
+                  <h2>📈 多主播每日亮牌与大航海趋势对比</h2>
+                  <p class="xs muted">点击下方主播标签自由叠加对比（最多 6 位）；累计达到 2 天及以上自动升级为多日折线与十字准星浮窗</p>
+                </div>
+                <div class="row" style="gap:6px;">
+                  <button data-ftmetric="lit" class="btn btn-sm ftrend-metric-btn active">亮牌总人数</button>
+                  <button data-ftmetric="guard" class="btn btn-sm ftrend-metric-btn">大航海</button>
+                  <button data-ftmetric="core" class="btn btn-sm ftrend-metric-btn">21+核心粉</button>
+                </div>
+              </div>
+
+              <div class="between divider">
+                <div class="row" style="gap:6px;">
+                  <button id="fans-trend-preset-top6" class="btn btn-sm">Top 6 头部</button>
+                  <button id="fans-trend-preset-27" class="btn btn-sm">27期全员</button>
+                  <button id="fans-trend-preset-28" class="btn btn-sm">28期全员</button>
+                  <button id="fans-trend-preset-guard" class="btn btn-sm">大航海 Top 6</button>
+                </div>
+              </div>
+
+              <div id="fans-trend-chips" class="trend-chips-bar"></div>
+              <div id="fans-trend-day1-notice" class="fans-notice-bar hidden"></div>
+              <div id="fans-trend-svg-wrap" style="width:100%;"></div>
+              <div id="fans-trend-legend" class="row xs divider"></div>
+            </section>
+
+            <!-- Sortable Streamer Fans Leaderboard -->
+            <section class="card" style="overflow:hidden;">
+              <div class="card-pad stack-md" style="border-bottom:1px solid var(--border-soft);">
+                <div class="between">
+                  <div>
+                    <h2>🏆 VirtuaReal 粉丝团活跃榜单</h2>
+                    <p id="fans-lb-status" class="xs muted">点击任意主播行，直接展开完整 5×5 勋章等级重合矩阵</p>
+                  </div>
+                  <div class="scroll-row">
+                    <span class="xs muted" style="white-space:nowrap;">排序:</span>
+                    <button data-flbsort="lit" class="btn btn-sm flb-sort-btn active">亮牌总人数</button>
+                    <button data-flbsort="guard" class="btn btn-sm flb-sort-btn">大航海</button>
+                    <button data-flbsort="core" class="btn btn-sm flb-sort-btn">21+核心粉</button>
+                    <button data-flbsort="cross" class="btn btn-sm flb-sort-btn">跨房率</button>
+                  </div>
+                </div>
+                <div class="between">
+                  <div class="fans-tier-legend">
+                    <span>5档勋章图例：</span>
+                    <span><b style="color:var(--muted);">■</b> 1–10级</span>
+                    <span><b style="color:var(--c2);">■</b> 11–20级</span>
+                    <span><b style="color:var(--c1);">■</b> 21–30级</span>
+                    <span><b style="color:var(--c3);">■</b> 31–40级</span>
+                    <span><b style="color:var(--gold);">■</b> 41+级</span>
+                  </div>
+                  <div class="filter-search-wrap">
+                    <select id="fans-lb-group" title="按期数分组筛选">
+                      <option value="">全部分组</option>
+                    </select>
+                    <input id="fans-lb-search" type="text" placeholder="搜索主播名 / 粉丝牌 / 期数..." />
+                  </div>
+                </div>
+              </div>
+
+              <div class="table-wrap desktop-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>排名</th>
+                      <th>主播 / 粉丝牌</th>
+                      <th>期数</th>
+                      <th style="min-width:155px;">窗口亮牌人数</th>
+                      <th class="num">大航海</th>
+                      <th class="num">21+核心粉</th>
+                      <th class="num">跨房率</th>
+                      <th style="min-width:165px;">5档勋章等级分布</th>
+                      <th>重合矩阵</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fans-lb-tbody"></tbody>
+                </table>
+              </div>
+              <div id="fans-lb-mobile" class="mobile-list"></div>
+            </section>
+          </div>
+
+          <!-- Sub-view 3: Statistical Association Methodology -->
+          <div id="fans-view-method" class="hidden stack-md">
+            <section class="card card-pad stack-md">
+              <h2>一、数据采集口径与隐私保护架构</h2>
+              <div class="ext-grid" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));">
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c1);">1. 7天亮牌留存采集机制</div>
+                  <p class="xs muted">每日定时调用 B 站直播公开接口 <code>getFansMembersRank (rank_type=1)</code> 拉取各直播间全部处于<strong>点亮状态</strong>的粉丝团成员（B 站机制：7 天内互动即点亮，大航海期间常亮），无前 100/500 截断限制。按 7d / 30d / 90d / 全量窗口去重合并，取窗口内最高勋章等级与最高大航海身份（总督 &gt; 提督 &gt; 舰长）。</p>
+                </div>
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c5);">2. 隐私域与公开域严格隔离</div>
+                  <p class="xs muted">观众原始 UID 在写入本地/私有数据库前即通过 <code>HMAC-SHA256</code> 加盐转为不可逆 64 位整数 <code>user_key</code>，绝不记录观众昵称与明文 UID；发布至站点的静态 JSON 仅包含<strong>主播维度的宏观聚合结果</strong>，无法反推任何个人成分。</p>
+                </div>
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c3);">3. 独立子图重算原则</div>
+                  <p class="xs muted">切换至 <code>21+核心粉</code> 或 <code>大航海</code> 星图时，先过滤出满足该等级条件的边构成<strong>独立二部图</strong>，再在该子图内部重新计算每位观众的跨房数 k 与背景基准率，避免海量 1 级轻度牌稀释核心粉圈层的真实流向。</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="card card-pad stack-md">
+              <h2>二、去偏置分箱与贝叶斯平滑关联模型</h2>
+              <p class="sm muted">传统差值口径（O − E）天然偏向体量巨大的头部主播，而简单做商（裸倍率 O / E）又会被极小样本偶然 1 人重合霸榜。本看板采用四步统计关联模型，同时兼顾<strong>“发现高浓度强羁绊”</strong>与<strong>“观察绝对重合规模”</strong>：</p>
+              <div class="ext-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c1);">Step 1 · 自适应 k 分箱（抗大 k 过拟合）</div>
+                  <div class="fans-method-formula">k_A(u) = deg(u) - I(u ∈ A)</div>
+                  <p class="xs muted">按观众在本直播间 A 以外出现的直播间数 k_A 分层入箱：<code>0, 1, 2, 3, 4–5, 6–9, 10–15, 16+</code>。若高分箱非 A 参照人数低于最小桶阈值，自动向左合并相邻箱，避免极少数超级 DD 自己充当自己的基准而抵消信号。</p>
+                </div>
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c2);">Step 2 · Leave-one-out 去自污染基准率</div>
+                  <div class="fans-method-formula">p_b(B_c \ A) = |G_b^(-A) ∩ B_c| / |G_b^(-A)|<br/>E = Σ (|A_r ∩ G_b| / |A_r|) · p_b,  μ = |A_r| · E</div>
+                  <p class="xs muted">计算对方直播间 B_c 在第 b 个 DD 程度分层中的自然出现概率时，严格剔除本直播间 A 成员构造参照组 <code>G_b^(-A) = G_b \ A</code>，消除大房自身高重合反过来抬高基准率的“自污染”偏差。</p>
+                </div>
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c3);">Step 3a · 贝叶斯平滑倍率 L_smooth</div>
+                  <div class="fans-method-formula">L_smooth = (X + m) / (μ + m)   (默认 m = 5)</div>
+                  <p class="xs muted">引入先验伪计数 <code>m = 5</code> 向中性倍率 1.0 温和收缩：大样本时几乎等于真实倍率 X / μ；极小样本（如 μ = 0.01, X = 1）则被自动压回 ~1.2×，彻底告别 1 人偶然重合 100× 霸榜。</p>
+                </div>
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c4);">Step 3b · Gamma-Poisson 95% 置信下界 L_lower</div>
+                  <div class="fans-method-formula">L_lower = Gamma⁻¹(0.05; a = X + 2, rate = μ + 2)</div>
+                  <p class="xs muted">基于弱先验后验分布精确求取 5% 下分位数：表示在 95% 置信水平下，真实重合率至少是随机基准的 <code>L_lower</code> 倍。偶然 1 人重合时 <code>L_lower ≈ 0.41 &lt; 1</code>，无需生硬截断即可自然淘汰噪声。</p>
+                </div>
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c5);">Step 3c · Dunning 对数似然比 G-test</div>
+                  <div class="fans-method-formula">S_G = sgn(X - μ) · √(2[X·ln(X/μ) + (n-X)·ln((n-X)/(n-μ))])</div>
+                  <p class="xs muted">在稀疏计数与小期望下比卡方检验更稳健的统计显著性度量。星图候选边需同时满足 <code>L_lower^sym &gt; 1.10</code>、<code>S_G^sym &gt; 2.0</code> 且绝对重合达到最低门槛。</p>
+                </div>
+                <div class="sub-box stack-sm">
+                  <div class="xs" style="font-weight:600;color:var(--c6);">Step 4 · 对称融合与骨干稀疏化</div>
+                  <div class="fans-method-formula">W_AB = 0.5 · (ln L_smooth(A→B) + ln L_smooth(B→A))</div>
+                  <p class="xs muted">无向星图边权取双向平滑倍率的几何平均对数；默认取每位主播最强 <strong>Top 8</strong> 边的全图并集作为骨干防“毛线球”，同时保留其余显著边供上方「连线密度」滑块动态调节；5×5 矩阵支持自由切换<strong>平滑倍率</strong>、<strong>高出基准百分点 Δpp</strong> 与<strong>绝对人数</strong>三种视角。</p>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+
+      <!-- ==================== TAB 9: METHODOLOGY ==================== -->
       <main id="tab-method" class="hidden stack-md">
         <section class="card card-pad stack-md">
           <h2>一、主播讨论度综合热度指数（VR-DHI，0–100）</h2>
@@ -1420,6 +1891,7 @@
   <!-- Arena & Trend Floating Tooltips -->
   <div id="arena-tooltip" class="arena-tooltip hidden"></div>
   <div id="trend-tooltip" class="arena-tooltip hidden"></div>
+  <div id="fans-trend-tooltip" class="arena-tooltip hidden"></div>
 
   <!-- Unified Responsive Wide 2-Column Bento Detail Modal (Desktop Modal / Mobile Sheet) -->
   <div id="detail-modal-backdrop" class="detail-backdrop hidden">
@@ -1427,6 +1899,15 @@
       <div class="detail-handle-mobile"></div>
       <div id="detail-modal-topbar" class="detail-topbar"></div>
       <div id="detail-modal-body" class="detail-scroll-body stack-md"></div>
+    </div>
+  </div>
+
+  <!-- Dedicated Responsive 5x5 Medal Overlap Matrix Modal -->
+  <div id="fans-matrix-backdrop" class="detail-backdrop hidden" style="z-index:1050;">
+    <div id="fans-matrix-modal" class="detail-dialog" role="dialog" aria-modal="true">
+      <div class="detail-handle-mobile"></div>
+      <div id="fans-matrix-topbar" class="detail-topbar"></div>
+      <div id="fans-matrix-body" class="detail-scroll-body stack-md"></div>
     </div>
   </div>
 
@@ -1447,10 +1928,11 @@
     </div>
   </div>
 
-  <script src="./js/core.js?v=9" defer></script>
-  <script src="./js/arena.js?v=9" defer></script>
-  <script src="./js/battle.js?v=9" defer></script>
-  <script src="./js/visuals.js?v=9" defer></script>
-  <script src="./js/png.js?v=9" defer></script>
+  <script src="./js/core.js?v=10" defer></script>
+  <script src="./js/arena.js?v=10" defer></script>
+  <script src="./js/battle.js?v=10" defer></script>
+  <script src="./js/visuals.js?v=10" defer></script>
+  <script src="./js/fans.js?v=10" defer></script>
+  <script src="./js/png.js?v=10" defer></script>
 </body>
 </html>

@@ -1,4 +1,8 @@
 cache/
+cache/*.sqlite*
+cache/*.db*
+cache/.fans_salt
+.env
 __pycache__/
 *.pyc
 .venv/

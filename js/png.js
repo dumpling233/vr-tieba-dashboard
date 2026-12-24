@@ -920,5 +920,195 @@ window.VRPng = (function () {
     openModal(title, filename, c);
   }
 
-  return { exportUserCard, exportStreamerCard, exportBattle, exportArena, exportStreamerRank, exportUserRank, exportHotPosts, exportRawCanvas };
+  // 7. 5x5 Medal Overlap Matrix Shareable 2x Retina Poster PNG
+  async function exportFansMatrix(streamerMeta, matrixData, sortMode, manifest) {
+    const A = window.VRApp;
+    const pal = getPal();
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const BIN_LABELS = ['1–10 级', '11–20 级', '21–30 级', '31–40 级', '41+ 级'];
+    const WIN_LABELS = { '7d': '近7天', '30d': '近30天', '90d': '近90天', 'all': '全量累计' };
+    const MODE_META = {
+      lift: { key: 'top_by_lift', badge: '口径：平滑倍率 Top 1', accent: pal.c1 },
+      delta_pp: { key: 'top_by_delta_pp', badge: '口径：高出基准百分点 Top 1', accent: pal.c3 },
+      overlap: { key: 'top_by_overlap', badge: '口径：绝对重合人数 Top 1', accent: pal.c5 },
+    };
+    const mm = MODE_META[sortMode] || MODE_META.lift;
+
+    const groupsMap = new Map(((manifest && manifest.groups) || []).map(g => [g.id, g]));
+    const streamersMap = new Map(((manifest && manifest.streamers) || []).map(s => [Number(s.ruid), s]));
+    const getGrpColor = gid => (groupsMap.get(gid) && groupsMap.get(gid).color) || pal.c1;
+
+    const name = (streamerMeta && streamerMeta.name) || (matrixData && matrixData.name) || String((matrixData && matrixData.ruid) || '');
+    const gen = (streamerMeta && streamerMeta.gen) || '';
+    const medalName = (streamerMeta && streamerMeta.medal_name) || '';
+    const grpCol = getGrpColor(streamerMeta && streamerMeta.group);
+    const win = (matrixData && matrixData.window) || '30d';
+    const winLbl = WIN_LABELS[win] || win;
+    const actualDays = (matrixData && matrixData.actual_days) || (manifest && manifest.actual_days) || 1;
+    const latestDate = (manifest && manifest.latest_date) || '';
+    const rowTotals = (matrixData && matrixData.row_totals) || [0, 0, 0, 0, 0];
+    const totalLit = rowTotals.reduce((acc, v) => acc + (Number(v) || 0), 0);
+    const cells = (matrixData && matrixData.cells) || {};
+
+    // Compute max overlap across Top-1 items for overlap heatmap normalization
+    let maxOv = 1;
+    for (let r = 0; r < 5; r++) {
+      for (let col = 0; col < 5; col++) {
+        const cell = cells[`${r}_${col}`];
+        const arr = (cell && cell[mm.key]) || [];
+        if (arr[0] && arr[0].overlap > maxOv) maxOv = arr[0].overlap;
+      }
+    }
+
+    const W = 920, H = 824;
+    const { c, ctx } = createCanvas(W, H);
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 1) Header Card
+    fillRoundRect(ctx, 20, 20, W - 40, 104, 14, pal.card, pal.border);
+    await drawCircleAvatar(ctx, 74, 72, 34, A.getStreamerAvatarDataUrl(name), name, A.hashColor(name), grpCol);
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `800 22px ${FONT}`; ctx.fillStyle = pal.fg;
+    ctx.fillText(`${truncText(ctx, name, 240)} · 5×5 粉丝团勋章重合矩阵`, 122, 54);
+
+    const subParts = [gen, medalName ? `牌子「${medalName}」` : '', `${winLbl}（实际观测 ${actualDays} 天）`, `亮牌 ${totalLit.toLocaleString()} 人`].filter(Boolean);
+    ctx.font = `500 12.5px ${FONT}`; ctx.fillStyle = pal.muted;
+    ctx.fillText(subParts.join(' · '), 122, 88);
+
+    // Active metric badge on right
+    const badgeW = 198, badgeX = W - 36 - badgeW;
+    fillRoundRect(ctx, badgeX, 38, badgeW, 30, 15, mm.accent + '22', mm.accent, 1.3);
+    ctx.textAlign = 'center'; ctx.font = `700 12px ${FONT}`; ctx.fillStyle = mm.accent;
+    ctx.fillText(mm.badge, badgeX + badgeW / 2, 53.5);
+
+    ctx.textAlign = 'right'; ctx.font = `500 11px ${MONO}`; ctx.fillStyle = pal.muted;
+    ctx.fillText(latestDate ? `数据截至 ${latestDate}` : 'B站亮牌粉丝团聚合', W - 38, 90);
+
+    // 2) 5x5 Heatmap Matrix Card
+    const cardX = 20, cardY = 136, cardW = W - 40, cardH = 626;
+    fillRoundRect(ctx, cardX, cardY, cardW, cardH, 14, pal.card, pal.border);
+
+    const padX = 16, padY = 14, gap = 8;
+    const rowHdrW = 112;
+    const colHdrH = 38;
+    const cellW = (cardW - padX * 2 - rowHdrW - gap * 5) / 5;
+    const cellH = (cardH - padY * 2 - colHdrH - gap * 5) / 5;
+    const gridX = cardX + padX;
+    const gridY = cardY + padY;
+
+    // Corner axis header
+    fillRoundRect(ctx, gridX, gridY, rowHdrW, colHdrH, 8, pal.bg, pal.border, 0.9);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `600 11px ${FONT}`; ctx.fillStyle = pal.muted;
+    ctx.fillText('本房 ↓ \\ 对方 →', gridX + rowHdrW / 2, gridY + colHdrH / 2);
+
+    // Column headers (target streamer medal level bins)
+    for (let col = 0; col < 5; col++) {
+      const cx = gridX + rowHdrW + gap + col * (cellW + gap);
+      fillRoundRect(ctx, cx, gridY, cellW, colHdrH, 8, pal.bg, pal.border, 0.9);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `700 12px ${FONT}`; ctx.fillStyle = pal.fg;
+      ctx.fillText(`对方 ${BIN_LABELS[col]}`, cx + cellW / 2, gridY + colHdrH / 2);
+    }
+
+    // 5 Rows x 5 Cols
+    const rgbBase = sortMode === 'delta_pp' ? '124, 58, 237' : sortMode === 'overlap' ? '5, 150, 105' : '37, 99, 235';
+    for (let r = 0; r < 5; r++) {
+      const ry = gridY + colHdrH + gap + r * (cellH + gap);
+      const rTot = Number(rowTotals[r]) || 0;
+      const rPct = totalLit > 0 ? ((100 * rTot) / totalLit).toFixed(1) : '0.0';
+
+      // Row header
+      fillRoundRect(ctx, gridX, ry, rowHdrW, cellH, 9, pal.bg, pal.border, 0.9);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `700 12.5px ${FONT}`; ctx.fillStyle = pal.fg;
+      ctx.fillText(BIN_LABELS[r], gridX + rowHdrW / 2, ry + cellH * 0.34);
+      ctx.font = `700 12px ${MONO}`; ctx.fillStyle = pal.c1;
+      ctx.fillText(`${rTot.toLocaleString()} 人`, gridX + rowHdrW / 2, ry + cellH * 0.58);
+      ctx.font = `500 10.5px ${MONO}`; ctx.fillStyle = pal.muted;
+      ctx.fillText(`占 ${rPct}%`, gridX + rowHdrW / 2, ry + cellH * 0.78);
+
+      for (let col = 0; col < 5; col++) {
+        const cx = gridX + rowHdrW + gap + col * (cellW + gap);
+        const cell = cells[`${r}_${col}`];
+        const list = (cell && cell[mm.key]) || [];
+        const top = list[0];
+
+        if (!top) {
+          fillRoundRect(ctx, cx, ry, cellW, cellH, 9, pal.bg, pal.border, 0.7);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = `500 14px ${MONO}`; ctx.fillStyle = pal.muted;
+          ctx.fillText('—', cx + cellW / 2, ry + cellH / 2);
+          continue;
+        }
+
+        const tMeta = streamersMap.get(Number(top.ruid));
+        const tName = top.name || (tMeta && tMeta.name) || String(top.ruid);
+        const tGrpCol = getGrpColor(tMeta && tMeta.group);
+
+        let intensity = 0;
+        if (sortMode === 'delta_pp') {
+          intensity = Math.min(1, Math.max(0, (Number(top.delta_pp) || 0) / 25));
+        } else if (sortMode === 'overlap') {
+          intensity = Math.min(1, Math.max(0, Math.sqrt(Number(top.overlap) || 0) / Math.sqrt(maxOv)));
+        } else {
+          intensity = Math.min(1, Math.max(0, Math.log(Math.max(1, Number(top.lift_smooth) || 1)) / Math.log(12)));
+        }
+        const bgAlpha = isDark ? (0.10 + 0.38 * intensity) : (0.06 + 0.28 * intensity);
+        const borderAlpha = 0.22 + 0.48 * intensity;
+        fillRoundRect(
+          ctx, cx, ry, cellW, cellH, 9,
+          `rgba(${rgbBase}, ${bgAlpha.toFixed(2)})`,
+          `rgba(${rgbBase}, ${borderAlpha.toFixed(2)})`,
+          1.1
+        );
+
+        // Circular Bilibili avatar
+        await drawCircleAvatar(ctx, cx + cellW / 2, ry + 26, 17, A.getStreamerAvatarDataUrl(tName), tName, A.hashColor(tName), tGrpCol);
+
+        // Streamer short name
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `700 12px ${FONT}`; ctx.fillStyle = pal.fg;
+        ctx.fillText(truncText(ctx, tName, cellW - 12), cx + cellW / 2, ry + 56);
+
+        // Primary score + secondary info
+        let primaryTxt = '';
+        let secTxt = '';
+        const dpVal = Number(top.delta_pp) || 0;
+        const dpFmt = `${dpVal >= 0 ? '+' : ''}${dpVal.toFixed(1)}%`;
+        if (sortMode === 'delta_pp') {
+          primaryTxt = dpFmt;
+          secTxt = `${Number(top.overlap || 0).toLocaleString()}人 · ${Number(top.lift_smooth || 0).toFixed(1)}×`;
+        } else if (sortMode === 'overlap') {
+          primaryTxt = `${Number(top.overlap || 0).toLocaleString()}人`;
+          secTxt = `${Number(top.lift_smooth || 0).toFixed(1)}× · ${dpFmt}`;
+        } else {
+          primaryTxt = `${Number(top.lift_smooth || 0).toFixed(1)}×`;
+          secTxt = `${Number(top.overlap || 0).toLocaleString()}人 · ${dpFmt}`;
+        }
+
+        ctx.font = `800 12.5px ${MONO}`; ctx.fillStyle = mm.accent;
+        ctx.fillText(primaryTxt, cx + cellW / 2, ry + 74);
+
+        ctx.font = `500 10px ${MONO}`; ctx.fillStyle = pal.muted;
+        ctx.fillText(truncText(ctx, secTxt, cellW - 10), cx + cellW / 2, ry + 91);
+      }
+    }
+
+    // 3) Legend & Footer
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `500 11px ${FONT}`; ctx.fillStyle = pal.muted;
+    ctx.fillText('算法：自适应 k 分箱 + Leave-one-out 去偏置 + 贝叶斯平滑倍率 (m=5) + Gamma-Poisson 95% 下界', 24, H - 42);
+
+    ctx.font = `500 11px ${FONT}`; ctx.fillStyle = pal.muted;
+    ctx.fillText(`VirtuaReal 粉丝团星图 · 5×5 勋章重合矩阵 (${latestDate || winLbl})`, 24, H - 18);
+    ctx.textAlign = 'right'; ctx.font = `600 11px ${MONO}`; ctx.fillStyle = pal.c1;
+    ctx.fillText('dumpling233.github.io/vr-tieba-dashboard', W - 24, H - 18);
+
+    openModal(`${name} · 5×5 勋章重合矩阵战报图`, `vr_fans_matrix_${name}_${win}_${sortMode}.png`, c);
+  }
+
+  return { exportUserCard, exportStreamerCard, exportBattle, exportArena, exportStreamerRank, exportUserRank, exportHotPosts, exportRawCanvas, exportFansMatrix };
 })();
