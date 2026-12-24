@@ -1,8 +1,17 @@
-// Fans Constellation & 5x5 Medal Overlap Matrix (Obsidian 2D Force-Directed Graph + Trends + Matrix Modal)
+// Fans Constellation & 5x5 Medal Overlap Matrix (Obsidian 2D Force-Directed Graph + Editorial 5x5 Matrix Board + Trends)
 window.VRFans = (function () {
   const WIN_LABELS = { '7d': '近7天', '30d': '近30天', '90d': '近90天', 'all': '全量累计' };
+  const WIN_HERO_DESC = { '7d': '滚动7天观察', '30d': '滚动30天观察', '90d': '滚动90天观察', 'all': '全量累计观察' };
   const TIER_LABELS = { all: '全量亮牌', casual: '1–10级轻度', mid: '11–20级中坚', core: '21+核心粉', guard: '大航海' };
   const BIN_LABELS = ['1–10 级', '11–20 级', '21–30 级', '31–40 级', '41+ 级'];
+  const MATRIX_BIN_LABELS = ['1-10 级', '11-20 级', '21-30 级', '31-40 级', '41+ 级'];
+  const MATRIX_BIN_DOTS = ['#7aa2c8', '#e56b82', '#38a3d1', '#4c6ef5', '#8b5cf6'];
+  const METRIC_TITLES = {
+    lift: '贝叶斯平滑倍率（去偏置浓度）',
+    delta_pp: '高出基准的百分点',
+    overlap: '实际重合人数',
+  };
+  const DEFAULT_MATRIX_RUID = 1298779265; // 灰泽满
   const BIN_SHORT = ['1-10', '11-20', '21-30', '31-40', '41+'];
   const BIN_COLORS = ['#64748b', '#0891b2', '#2563eb', '#7c3aed', '#d97706'];
   const DEFAULT_GROUP_COLORS = {
@@ -27,7 +36,7 @@ window.VRFans = (function () {
   const streamerByRuid = new Map();
   const groupById = new Map();
 
-  let subView = 'graph'; // graph | trends | method
+  let subView = 'graph'; // graph | matrix | trends | method
   let curWin = '30d';
   let curTier = 'all';
   let curGraph = null;
@@ -42,15 +51,18 @@ window.VRFans = (function () {
   let lbGroup = '';
   let lbSearch = '';
 
-  // 5x5 Matrix modal state
+  // Dedicated 5x5 Editorial Matrix Board & Modal state
+  let matrixReqSeq = 0;
   const matrixState = {
-    open: false,
+    open: false, // modal fallback flag
     ruid: null,
     win: '30d',
     sortMode: 'lift', // lift | delta_pp | overlap
     selectedCell: null, // "r_c"
-    history: [], // [{ ruid, win }]
+    history: [], // [{ ruid, win, name }]
+    returnSubView: null, // 'graph' | 'trends' | null
     data: null,
+    graphData: null, // `graphs/${win}_all.json` for hero stats & streamer ordering
     loading: false,
     error: '',
   };
@@ -497,6 +509,7 @@ window.VRFans = (function () {
     camTargetZoom = Math.max(camZoom, 1.35);
     camAnimating = true;
     renderAnchorPanel();
+    syncFansRouteHash();
   }
 
   // ==================== FORCE PHYSICS & CANVAS 2D RENDERER ====================
@@ -921,7 +934,7 @@ window.VRFans = (function () {
     `;
 
     const clrBtn = panel.querySelector('[data-act="clear-focus"]');
-    if (clrBtn) clrBtn.addEventListener('click', () => { selectedIdx = -1; anchorExpanded = false; renderAnchorPanel(); });
+    if (clrBtn) clrBtn.addEventListener('click', () => { selectedIdx = -1; anchorExpanded = false; renderAnchorPanel(); syncFansRouteHash(); });
     const sLift = panel.querySelector('[data-act="sort-lift"]');
     if (sLift) sLift.addEventListener('click', () => { anchorSort = 'lift'; renderAnchorPanel(); });
     const sEx = panel.querySelector('[data-act="sort-excess"]');
@@ -1006,6 +1019,7 @@ window.VRFans = (function () {
             selectedIdx = selectedIdx === clicked ? -1 : clicked;
             anchorExpanded = false;
             renderAnchorPanel();
+            syncFansRouteHash();
           }
         }
       } else if (panning) {
@@ -1014,6 +1028,7 @@ window.VRFans = (function () {
           selectedIdx = -1;
           anchorExpanded = false;
           renderAnchorPanel();
+          syncFansRouteHash();
         }
       }
       stage.style.cursor = hoveredIdx >= 0 ? 'pointer' : 'grab';
@@ -1477,7 +1492,7 @@ window.VRFans = (function () {
     });
   }
 
-  // ==================== 5x5 MEDAL OVERLAP MATRIX MODAL ====================
+  // ==================== 5x5 EDITORIAL MEDAL OVERLAP MATRIX BOARD ====================
   function getCellList(cell, mode) {
     if (!cell) return [];
     if (mode === 'delta_pp') return cell.top_by_delta_pp || [];
@@ -1505,154 +1520,332 @@ window.VRFans = (function () {
     return bestKey;
   }
 
-  async function openMatrix(ruid, opts = {}) {
-    const numRuid = Number(ruid);
-    if (!numRuid) return;
-    if (!manifest) {
-      await loadManifest();
-      if (!manifest) return;
-    }
-
-    if (opts.pushHistory && matrixState.open && matrixState.ruid && matrixState.ruid !== numRuid) {
-      matrixState.history.push({ ruid: matrixState.ruid, win: matrixState.win });
-    } else if (!opts.pushHistory && !opts.keepHistory) {
-      matrixState.history = [];
-    }
-
-    matrixState.open = true;
-    matrixState.ruid = numRuid;
-    matrixState.win = opts.win || ((opts.pushHistory || opts.keepHistory) ? matrixState.win : curWin) || '30d';
-    matrixState.loading = true;
-    matrixState.error = '';
-    matrixState.data = null;
-    matrixState.selectedCell = null;
-
-    const backdrop = document.getElementById('fans-matrix-backdrop');
-    if (backdrop) {
-      backdrop.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
-    }
-    renderMatrixModal();
-
-    try {
-      const data = await loadMatrix(matrixState.win, numRuid);
-      if (matrixState.ruid !== numRuid || !matrixState.open) return;
-      matrixState.data = data;
-      matrixState.loading = false;
-      matrixState.selectedCell = pickDefaultCell(data, matrixState.sortMode);
-      renderMatrixModal();
-    } catch (err) {
-      if (matrixState.ruid !== numRuid || !matrixState.open) return;
-      matrixState.loading = false;
-      matrixState.error = err && err.message ? err.message : '加载失败';
-      renderMatrixModal();
-    }
+  function formatDotDate(s) {
+    return String(s || '').replace(/-/g, '.');
   }
 
-  function closeMatrix() {
-    matrixState.open = false;
-    matrixState.history = [];
-    const backdrop = document.getElementById('fans-matrix-backdrop');
-    if (backdrop) backdrop.classList.add('hidden');
-    const detailBackdrop = document.getElementById('detail-modal-backdrop');
-    if (!detailBackdrop || detailBackdrop.classList.contains('hidden')) {
-      document.body.style.overflow = '';
+  function getOrderedMatrixStreamers() {
+    const g = matrixState.graphData || graphCache.get(`${matrixState.win}_all`) || curGraph;
+    const nodeMap = new Map();
+    if (g && Array.isArray(g.nodes)) {
+      g.nodes.forEach(n => nodeMap.set(Number(n.ruid), n));
     }
+    const baseList = (manifest && Array.isArray(manifest.streamers) && manifest.streamers.length)
+      ? manifest.streamers.map(s => {
+          const ruid = Number(s.ruid);
+          const nd = nodeMap.get(ruid) || {};
+          return {
+            ruid,
+            name: s.name || nd.name || String(ruid),
+            en: s.en || '',
+            gen: s.gen || nd.gen || '',
+            group: s.group || nd.group || '',
+            medal_name: s.medal_name || nd.medal_name || '',
+            lit_users: Number(nd.lit_users) || 0,
+            cross_users: Number(nd.cross_users) || 0,
+            cross_ratio: Number(nd.cross_ratio) || 0,
+            color: groupColor(s.group || nd.group || ''),
+          };
+        })
+      : Array.from(nodeMap.values()).map(nd => ({
+          ruid: Number(nd.ruid),
+          name: nd.name || String(nd.ruid),
+          en: '',
+          gen: nd.gen || '',
+          group: nd.group || '',
+          medal_name: nd.medal_name || '',
+          lit_users: Number(nd.lit_users) || 0,
+          cross_users: Number(nd.cross_users) || 0,
+          cross_ratio: Number(nd.cross_ratio) || 0,
+          color: groupColor(nd.group || ''),
+        }));
+    baseList.sort((a, b) => b.lit_users - a.lit_users || a.name.localeCompare(b.name, 'zh-CN'));
+    return baseList;
   }
 
-  function renderMatrixModal() {
-    const A = window.VRApp;
-    const topbar = document.getElementById('fans-matrix-topbar');
-    const bodyEl = document.getElementById('fans-matrix-body');
-    if (!topbar || !bodyEl || !A || !matrixState.open) return;
+  function pickDefaultMatrixRuid() {
+    if (selectedIdx >= 0 && nodes[selectedIdx]) return nodes[selectedIdx].ruid;
+    if (streamerByRuid.has(DEFAULT_MATRIX_RUID)) return DEFAULT_MATRIX_RUID;
+    const ordered = getOrderedMatrixStreamers();
+    if (ordered.length) return ordered[0].ruid;
+    return DEFAULT_MATRIX_RUID;
+  }
 
+  function getMatrixHeroContext() {
     const sMeta = streamerByRuid.get(matrixState.ruid) || {};
     const data = matrixState.data;
-    const name = sMeta.name || (data && data.name) || String(matrixState.ruid);
-    const gen = sMeta.gen || '';
-    const medalName = sMeta.medal_name || '';
-    const grpCol = groupColor(sMeta.group);
-    const rowTotals = (data && data.row_totals) || [0, 0, 0, 0, 0];
-    const totalLit = rowTotals.reduce((a, b) => a + (Number(b) || 0), 0);
-    const actualDays = (data && data.actual_days) || (manifest && manifest.actual_days) || 1;
-    const inTieba = hasTiebaProfile(name);
-    const windows = (manifest && manifest.windows) || ['7d', '30d', '90d', 'all'];
+    const g = matrixState.graphData || graphCache.get(`${matrixState.win}_all`) || curGraph;
+    const gNodes = (g && g.nodes) || [];
+    const gNode = gNodes.find(n => Number(n.ruid) === Number(matrixState.ruid)) || null;
+    const gMeta = (g && g.meta) || {};
+    const name = sMeta.name || (data && data.name) || (gNode && gNode.name) || String(matrixState.ruid || '');
+    const gen = sMeta.gen || (gNode && gNode.gen) || '';
+    const medalName = sMeta.medal_name || (gNode && gNode.medal_name) || '';
+    const rowTotals = (data && data.row_totals) || (gNode && gNode.level_dist) || [0, 0, 0, 0, 0];
+    const rowSum = rowTotals.reduce((a, b) => a + (Number(b) || 0), 0);
+    const litUsers = rowSum > 0 ? rowSum : (Number(gNode && gNode.lit_users) || 0);
+    const crossUsers = gNode ? (Number(gNode.cross_users) || 0) : null;
+    const crossRatio = gNode ? (Number(gNode.cross_ratio) || 0) : null;
+    const actualDays = (data && data.actual_days) || gMeta.actual_days || (manifest && manifest.actual_days) || 1;
+    const streamerCount = gMeta.streamer_count || (manifest && manifest.streamers && manifest.streamers.length) || 108;
+    const latest = (manifest && manifest.latest_date) || '';
+    const dateRange = (Array.isArray(gMeta.date_range) && gMeta.date_range.length === 2)
+      ? gMeta.date_range
+      : [latest, latest];
+    return {
+      sMeta,
+      name,
+      gen,
+      medalName,
+      grpCol: groupColor(sMeta.group || (gNode && gNode.group)),
+      rowTotals,
+      litUsers,
+      crossUsers,
+      crossRatio,
+      actualDays,
+      streamerCount,
+      dateRange,
+    };
+  }
 
-    const backBtn = matrixState.history.length
-      ? `<button class="btn btn-sm" data-mact="back" title="返回上一位主播矩阵">← 返回</button>`
+  function computeMintCellTint(top, mode, maxOv, isDark) {
+    let intensity = 0;
+    let isSubtle = false;
+    if (mode === 'delta_pp') {
+      const dp = Number(top.delta_pp) || 0;
+      intensity = Math.min(1, Math.pow(Math.max(0, dp) / 18, 0.65));
+      isSubtle = dp < 1.0;
+    } else if (mode === 'overlap') {
+      const ov = Number(top.overlap) || 0;
+      intensity = Math.min(1, Math.sqrt(Math.max(0, ov) / Math.max(maxOv, 1)));
+      isSubtle = ov < 10;
+    } else {
+      const lf = Number(top.lift_smooth) || 1;
+      intensity = Math.min(1, Math.max(0, Math.log(Math.max(1, lf)) / Math.log(5.5)));
+      isSubtle = lf < 1.35;
+    }
+    if (isDark) {
+      const bgA = (0.06 + 0.34 * intensity).toFixed(2);
+      const bdA = (0.12 + 0.28 * intensity).toFixed(2);
+      return {
+        bg: `rgba(20, 184, 166, ${bgA})`,
+        border: `rgba(45, 212, 191, ${bdA})`,
+        isSubtle,
+      };
+    }
+    const bgA = (0.04 + 0.36 * intensity).toFixed(2);
+    const bdA = (0.08 + 0.24 * intensity).toFixed(2);
+    return {
+      bg: `rgba(13, 148, 136, ${bgA})`,
+      border: `rgba(13, 148, 136, ${bdA})`,
+      isSubtle,
+    };
+  }
+
+  function renderMatrixSearchCombo(query) {
+    const A = window.VRApp;
+    const combo = document.getElementById('fans-matrix-combo');
+    if (!combo || !A) return;
+    const ordered = getOrderedMatrixStreamers();
+    const q = (query || '').trim().toLowerCase();
+    const curMeta = streamerByRuid.get(matrixState.ruid);
+    const matches = (!q || (curMeta && q === curMeta.name.toLowerCase()))
+      ? ordered.slice(0, 18)
+      : ordered.filter(s =>
+          s.name.toLowerCase().includes(q) ||
+          s.en.toLowerCase().includes(q) ||
+          s.medal_name.toLowerCase().includes(q) ||
+          s.gen.toLowerCase().includes(q) ||
+          String(s.ruid).includes(q)
+        ).slice(0, 20);
+
+    if (!matches.length) {
+      combo.innerHTML = `<div class="combo-item muted">未找到匹配的 VR 主播</div>`;
+      combo.classList.remove('hidden');
+      return;
+    }
+
+    combo.innerHTML = matches.map(s => {
+      const isCur = Number(s.ruid) === Number(matrixState.ruid);
+      return `
+        <div class="combo-item" data-mcombo-ruid="${s.ruid}" style="${isCur ? 'background:var(--primary-soft);' : ''}">
+          <span style="display:inline-flex;align-items:center;gap:7px;min-width:0;">
+            ${A.renderStreamerAvatarHtml(s.name, 22, s.color)}
+            <strong>${esc(s.name)}</strong>
+            ${s.gen ? `<span class="xs muted">${esc(s.gen)}</span>` : ''}
+            ${s.medal_name ? `<span class="xs muted">「${esc(s.medal_name)}」</span>` : ''}
+          </span>
+          <span class="mono xs muted">${s.lit_users > 0 ? `${s.lit_users.toLocaleString()} 人` : '—'}</span>
+        </div>
+      `;
+    }).join('');
+    combo.classList.remove('hidden');
+
+    combo.querySelectorAll('[data-mcombo-ruid]').forEach(el => {
+      el.addEventListener('click', () => {
+        const nextRuid = Number(el.dataset.mcomboRuid);
+        combo.classList.add('hidden');
+        if (nextRuid && nextRuid !== matrixState.ruid) {
+          openMatrix(nextRuid, { win: matrixState.win, pushHistory: true });
+        }
+      });
+    });
+  }
+
+  function renderMatrixControls() {
+    const A = window.VRApp;
+    if (!A || !manifest) return;
+
+    const navLeft = document.getElementById('fans-matrix-nav-left');
+    const searchInp = document.getElementById('fans-matrix-search');
+    const prevBtn = document.getElementById('fans-matrix-prev-btn');
+    const nextBtn = document.getElementById('fans-matrix-next-btn');
+    const hotWrap = document.getElementById('fans-matrix-hot-chips');
+    const expBtn = document.getElementById('fans-matrix-export-btn');
+
+    const ordered = getOrderedMatrixStreamers();
+    const curIdx = ordered.findIndex(s => Number(s.ruid) === Number(matrixState.ruid));
+    const hasPrev = curIdx > 0;
+    const hasNext = curIdx >= 0 && curIdx + 1 < ordered.length;
+
+    if (navLeft) {
+      const backLabel = matrixState.returnSubView === 'trends' ? '← 返回活跃榜' : '← 返回星图';
+      const prevHist = matrixState.history.length ? matrixState.history[matrixState.history.length - 1] : null;
+      navLeft.innerHTML = `
+        <button class="btn btn-sm" data-mnav="back-sub">${backLabel}</button>
+        ${prevHist ? `<button class="btn btn-sm" data-mnav="back-hist" title="返回上一位查看的主播">← 返回 ${esc(prevHist.name || '上一位')}</button>` : ''}
+      `;
+      const bSub = navLeft.querySelector('[data-mnav="back-sub"]');
+      if (bSub) bSub.addEventListener('click', () => switchSubView(matrixState.returnSubView || 'graph'));
+      const bHist = navLeft.querySelector('[data-mnav="back-hist"]');
+      if (bHist) bHist.addEventListener('click', () => {
+        const prev = matrixState.history.pop();
+        if (prev) openMatrix(prev.ruid, { win: prev.win, keepHistory: true });
+      });
+    }
+
+    if (searchInp && document.activeElement !== searchInp) {
+      const curMeta = streamerByRuid.get(matrixState.ruid);
+      searchInp.value = curMeta ? curMeta.name : '';
+    }
+
+    if (prevBtn) {
+      prevBtn.disabled = !hasPrev;
+      prevBtn.style.opacity = hasPrev ? '' : '0.45';
+      prevBtn.style.cursor = hasPrev ? '' : 'not-allowed';
+      prevBtn.title = hasPrev ? `上一位：${ordered[curIdx - 1].name}` : '已是第一位主播';
+    }
+    if (nextBtn) {
+      nextBtn.disabled = !hasNext;
+      nextBtn.style.opacity = hasNext ? '' : '0.45';
+      nextBtn.style.cursor = hasNext ? '' : 'not-allowed';
+      nextBtn.title = hasNext ? `下一位：${ordered[curIdx + 1].name}` : '已是最后一位主播';
+    }
+
+    if (hotWrap) {
+      const top8 = ordered.slice(0, 8);
+      hotWrap.innerHTML = `<span class="xs muted" style="white-space:nowrap;margin-right:2px;">热门直达:</span>` +
+        top8.map(s => {
+          const active = Number(s.ruid) === Number(matrixState.ruid);
+          return `<button type="button" class="btn btn-sm matrix-hot-chip${active ? ' active' : ''}" data-mhot-ruid="${s.ruid}">${A.renderStreamerAvatarHtml(s.name, 18, active ? '#ffffff' : s.color)}<span>${esc(s.name)}</span></button>`;
+        }).join('');
+      hotWrap.querySelectorAll('[data-mhot-ruid]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const nextRuid = Number(btn.dataset.mhotRuid);
+          if (nextRuid && nextRuid !== matrixState.ruid) {
+            openMatrix(nextRuid, { win: matrixState.win, pushHistory: true });
+          }
+        });
+      });
+    }
+
+    document.querySelectorAll('.fm-win-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.fmwin === matrixState.win);
+    });
+    document.querySelectorAll('.fm-sort-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.fmsort === matrixState.sortMode);
+    });
+
+    if (expBtn) {
+      const ready = Boolean(matrixState.data && !matrixState.loading);
+      expBtn.disabled = !ready;
+      expBtn.style.opacity = ready ? '' : '0.5';
+    }
+  }
+
+  function renderHeroAvatarHtml(name, grpCol) {
+    const A = window.VRApp;
+    const url = A && A.getStreamerAvatarDataUrl ? A.getStreamerAvatarDataUrl(name) : '';
+    if (url) {
+      return `<img src="${url}" alt="${esc(name)}" class="matrix-hero-avatar" />`;
+    }
+    const ch = (String(name || '?').trim()[0] || '?').toUpperCase();
+    const bg = grpCol || (A && A.hashColor ? A.hashColor(name) : '#0d9488');
+    return `<span class="matrix-hero-avatar-mono" style="background:${bg};">${esc(ch)}</span>`;
+  }
+
+  function renderMatrixBoardInto(container, opts = {}) {
+    const A = window.VRApp;
+    if (!container || !A) return;
+    const ctx = getMatrixHeroContext();
+    const {
+      name, gen, medalName, grpCol, rowTotals,
+      litUsers, crossUsers, crossRatio, actualDays, streamerCount, dateRange,
+    } = ctx;
+    const inTieba = hasTiebaProfile(name);
+    const winDesc = WIN_HERO_DESC[matrixState.win] || WIN_LABELS[matrixState.win] || matrixState.win;
+    const d0 = formatDotDate(dateRange[0] || (manifest && manifest.latest_date) || '');
+    const d1 = formatDotDate(dateRange[1] || d0);
+    const dateRangeTxt = d0 && d1 ? `${d0} — ${d1}` : (d0 || '—');
+    const crossHtml = (crossUsers != null && crossRatio != null)
+      ? ` &nbsp;&nbsp; 跨直播间 <span class="mono">${crossUsers.toLocaleString()}</span> 人（<span class="mono">${(crossRatio * 100).toFixed(1)}%</span>）`
       : '';
 
-    topbar.innerHTML = `
-      <div class="row" style="gap:10px;flex-wrap:nowrap;min-width:0;flex:1;">
-        ${backBtn}
-        ${A.renderStreamerAvatarHtml(name, 46, grpCol)}
-        <div style="min-width:0;">
-          <div class="row" style="gap:6px;">
-            <strong style="font-size:17.5px;">${esc(name)}</strong>
-            ${gen ? `<span class="badge">${esc(gen)}</span>` : ''}
-            ${medalName ? `<span class="fans-medal-tag">🏷️ ${esc(medalName)}</span>` : ''}
-          </div>
-          <div class="xs muted" style="margin-top:2px;">
-            5×5 勋章等级重合矩阵 · ${WIN_LABELS[matrixState.win] || matrixState.win}（实际 ${actualDays} 天）${data ? ` · 窗口去重亮牌 <b class="mono" style="color:var(--fg);">${totalLit.toLocaleString()}</b> 人` : ''}
+    const heroHtml = opts.hideHero ? '' : `
+      <div class="matrix-hero">
+        <div class="matrix-hero-left">
+          ${renderHeroAvatarHtml(name, grpCol)}
+          <div style="min-width:0;">
+            <div class="matrix-hero-eyebrow">VirtuaReal ${streamerCount} 位主播 &nbsp;/&nbsp; ${esc(winDesc)} · 已累计 ${actualDays} 天</div>
+            <div class="matrix-hero-title">${esc(name)} · 勋章等级与粉丝重合</div>
+            <div class="matrix-hero-pills">
+              ${gen ? `<span class="matrix-hero-pill static">${esc(gen)}</span>` : ''}
+              ${medalName ? `<span class="matrix-hero-pill static">🏷️ ${esc(medalName)}</span>` : ''}
+              <a href="https://space.bilibili.com/${matrixState.ruid}" target="_blank" rel="noopener noreferrer" class="matrix-hero-pill">📺 B站主页</a>
+              <button type="button" class="matrix-hero-pill" data-mboard-act="open-tieba" ${inTieba ? '' : 'disabled title="近30天贴吧讨论未进入 Top 60"'}>📋 贴吧热度</button>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="row" style="gap:6px;">
-        <select data-mact="win-select" title="切换矩阵观测窗口" style="padding:4px 8px;">
-          ${windows.map(w => `<option value="${esc(w)}"${w === matrixState.win ? ' selected' : ''}>${esc(WIN_LABELS[w] || w)}</option>`).join('')}
-        </select>
-        <a href="https://space.bilibili.com/${matrixState.ruid}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">📺 B站主页</a>
-        <button class="btn btn-sm" data-mact="open-tieba" ${inTieba ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;" title="近30天贴吧讨论未进入 Top 60"'}>📋 查贴吧热度</button>
-        <button class="btn btn-sm btn-primary" data-mact="export-png" ${data ? '' : 'disabled style="opacity:0.5;"'}>📤 导出 5×5 战报图 PNG</button>
-        <button class="btn btn-sm" data-mact="close" title="关闭 (ESC)">✕</button>
+        <div class="matrix-hero-right">
+          <div class="matrix-hero-dates mono">${esc(dateRangeTxt)}</div>
+          <div class="matrix-hero-stats">本直播间 <span class="mono">${litUsers.toLocaleString()}</span> 人${crossHtml}</div>
+        </div>
       </div>
     `;
 
-    // Bind topbar events
-    const bClose = topbar.querySelector('[data-mact="close"]');
-    if (bClose) bClose.addEventListener('click', closeMatrix);
-    const bBack = topbar.querySelector('[data-mact="back"]');
-    if (bBack) bBack.addEventListener('click', () => {
-      const prev = matrixState.history.pop();
-      if (prev) openMatrix(prev.ruid, { win: prev.win, keepHistory: true });
-    });
-    const wSel = topbar.querySelector('[data-mact="win-select"]');
-    if (wSel) wSel.addEventListener('change', e => {
-      openMatrix(matrixState.ruid, { win: e.target.value, keepHistory: true });
-    });
-    const bTieba = topbar.querySelector('[data-mact="open-tieba"]');
-    if (bTieba && inTieba) bTieba.addEventListener('click', () => {
-      closeMatrix();
-      A.jumpToStreamer(name);
-    });
-    const bPng = topbar.querySelector('[data-mact="export-png"]');
-    if (bPng && data) bPng.addEventListener('click', () => {
-      if (window.VRPng && window.VRPng.exportFansMatrix) {
-        window.VRPng.exportFansMatrix(sMeta, data, matrixState.sortMode, manifest);
-      }
-    });
-
     if (matrixState.loading) {
-      bodyEl.innerHTML = `<div class="status-banner">正在加载 ${esc(name)} 的 5×5 勋章重合矩阵…</div>`;
+      container.innerHTML = `${heroHtml}<div class="status-banner" style="padding:48px 18px;">正在加载 ${esc(name)} 的 5×5 勋章等级重合矩阵…</div>`;
+      bindMatrixHeroButtons(container, name, inTieba, opts.isModal);
       return;
     }
+
+    const data = matrixState.data;
     if (matrixState.error || !data) {
-      bodyEl.innerHTML = `
+      container.innerHTML = `
+        ${heroHtml}
         <div class="fans-empty-state">
-          <div class="sm" style="font-weight:600;">未能加载 ${esc(name)} 的 5×5 矩阵数据</div>
-          <div class="xs muted">${esc(matrixState.error || '该主播在当前窗口内暂无亮牌重合记录')}</div>
+          <div class="sm" style="font-weight:700;">未能加载 ${esc(name)} 的 5×5 勋章重合矩阵</div>
+          <div class="xs muted">${esc(matrixState.error || '该主播在当前观测窗口内暂无亮牌重合数据')}</div>
         </div>
       `;
+      bindMatrixHeroButtons(container, name, inTieba, opts.isModal);
       return;
     }
 
     const mode = matrixState.sortMode;
     const cells = data.cells || {};
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const rgbBase = mode === 'delta_pp' ? '124, 58, 237' : mode === 'overlap' ? '5, 150, 105' : '37, 99, 235';
-    const scoreColor = mode === 'delta_pp' ? 'var(--c3)' : mode === 'overlap' ? 'var(--c5)' : 'var(--c1)';
 
-    // Max overlap among Top 1 items for overlap heatmap shading
     let maxOv = 1;
     for (let r = 0; r < 5; r++) {
       for (let c = 0; c < 5; c++) {
@@ -1664,12 +1857,10 @@ window.VRFans = (function () {
     let rowsHtml = '';
     for (let r = 0; r < 5; r++) {
       const rTot = Number(rowTotals[r]) || 0;
-      const rPct = totalLit > 0 ? ((100 * rTot) / totalLit).toFixed(1) : '0.0';
       let tds = `
         <td class="matrix-row-hdr">
-          <div style="font-weight:700;font-size:12px;">${BIN_LABELS[r]}</div>
-          <div class="mono xs" style="color:var(--c1);font-weight:700;margin-top:2px;">${rTot.toLocaleString()} 人</div>
-          <div class="mono" style="font-size:10px;color:var(--muted);">占 ${rPct}%</div>
+          <div class="matrix-row-lvl"><span class="matrix-lvl-dot" style="background:${MATRIX_BIN_DOTS[r]};"></span>${MATRIX_BIN_LABELS[r]}</div>
+          <div class="matrix-row-cnt mono">${rTot.toLocaleString()} 人</div>
         </td>
       `;
 
@@ -1684,40 +1875,36 @@ window.VRFans = (function () {
 
         const tMeta = streamerByRuid.get(Number(top.ruid)) || {};
         const tName = top.name || tMeta.name || String(top.ruid);
-        const tCol = groupColor(tMeta.group);
-        let intensity = 0;
-        if (mode === 'delta_pp') {
-          intensity = Math.min(1, Math.max(0, (Number(top.delta_pp) || 0) / 25));
-        } else if (mode === 'overlap') {
-          intensity = Math.min(1, Math.max(0, Math.sqrt(Number(top.overlap) || 0) / Math.sqrt(maxOv)));
-        } else {
-          intensity = Math.min(1, Math.max(0, Math.log(Math.max(1, Number(top.lift_smooth) || 1)) / Math.log(12)));
-        }
-        const bgA = isDark ? (0.10 + 0.38 * intensity) : (0.06 + 0.28 * intensity);
-        const bdA = 0.18 + 0.45 * intensity;
+        const tint = computeMintCellTint(top, mode, maxOv, isDark);
         const isActive = matrixState.selectedCell === key;
 
-        let primaryTxt = '';
-        let secTxt = '';
+        const ovNum = Number(top.overlap) || 0;
+        const lfNum = Number(top.lift_smooth) || 0;
+        const loNum = Number(top.lift_lower) || 0;
+        const dpNum = Number(top.delta_pp) || 0;
+        const gNum = Number(top.g_score) || 0;
+        const dpFmt = `${dpNum >= 0 ? '+' : ''}${dpNum.toFixed(2)}`;
+        const valCls = `matrix-cell-val${tint.isSubtle ? ' subtle' : ''}`;
+
+        let line2Html = '';
         if (mode === 'delta_pp') {
-          const dp = Number(top.delta_pp) || 0;
-          primaryTxt = `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}%`;
-          secTxt = `${Number(top.overlap || 0).toLocaleString()}人`;
+          line2Html = `<span class="matrix-cell-muted">${ovNum.toLocaleString()} 人</span><span class="${valCls}">${dpFmt}</span>`;
         } else if (mode === 'overlap') {
-          primaryTxt = `${Number(top.overlap || 0).toLocaleString()}人`;
-          secTxt = `${Number(top.lift_smooth || 0).toFixed(1)}×`;
+          line2Html = `<span class="${valCls}">${ovNum.toLocaleString()} 人</span><span class="matrix-cell-muted">(${lfNum.toFixed(2)}×)</span>`;
         } else {
-          primaryTxt = `${Number(top.lift_smooth || 0).toFixed(1)}×`;
-          secTxt = `${Number(top.overlap || 0).toLocaleString()}人`;
+          line2Html = `<span class="matrix-cell-muted">${ovNum.toLocaleString()} 人</span><span class="${valCls}">${lfNum.toFixed(2)}×</span>`;
         }
+
+        const tipTxt = `${MATRIX_BIN_LABELS[r]} × 对方 ${MATRIX_BIN_LABELS[c]} · ${tName}｜平滑倍率 ${lfNum.toFixed(2)}×｜95%置信下界 ${loNum.toFixed(2)}×｜高出基准 ${dpFmt}pp｜G=${gNum.toFixed(1)}｜重合 ${ovNum.toLocaleString()} 人`;
 
         tds += `
           <td>
-            <button type="button" class="matrix-cell${isActive ? ' active' : ''}" data-mcell="${key}" style="background:rgba(${rgbBase},${bgA.toFixed(2)});border-color:${isActive ? 'var(--primary)' : `rgba(${rgbBase},${bdA.toFixed(2)})`};" title="${esc(BIN_LABELS[r])} × 对方${esc(BIN_LABELS[c])}：${esc(tName)} · ${primaryTxt} · ${Number(top.overlap || 0).toLocaleString()}人">
-              ${A.renderStreamerAvatarHtml(tName, 28, tCol)}
-              <span class="matrix-cell-name">${esc(tName)}</span>
-              <span class="matrix-cell-score mono" style="color:${scoreColor};">${primaryTxt}</span>
-              <span class="matrix-cell-sub mono">${secTxt}</span>
+            <button type="button" class="matrix-cell${isActive ? ' active' : ''}" data-mcell="${key}" style="background:${tint.bg};border-color:${isActive ? '' : tint.border};" title="${esc(tipTxt)}">
+              <div class="matrix-cell-line1">
+                ${A.renderStreamerAvatarHtml(tName, 28)}
+                <span class="matrix-cell-name">${esc(tName)}</span>
+              </div>
+              <div class="matrix-cell-line2 mono">${line2Html}</div>
             </button>
           </td>
         `;
@@ -1725,22 +1912,22 @@ window.VRFans = (function () {
       rowsHtml += `<tr>${tds}</tr>`;
     }
 
-    // Selected cell Top 5 breakdown panel
+    // Inline Top-5 breakdown for clicked cell
     const selKey = matrixState.selectedCell;
-    let top5Html = `<div class="xs muted">点击上方任意有数据的单元格，展开该等级组合下的 Top 5 关联主播明细。</div>`;
+    let top5Html = `<div class="xs muted">点击上方任意有数据的单元格，展开该等级组合的 Top 5 关联主播完整统计明细。</div>`;
     if (selKey && cells[selKey]) {
       const [sr, sc] = selKey.split('_').map(Number);
       const list = getCellList(cells[selKey], mode).slice(0, 5);
-      const sortTitle = mode === 'delta_pp' ? '按高出基准百分点排序' : mode === 'overlap' ? '按绝对重合人数排序' : '按贝叶斯平滑倍率排序';
+      const sortTitle = METRIC_TITLES[mode] || METRIC_TITLES.lift;
       if (list.length) {
         top5Html = `
           <div class="between">
-            <div class="row" style="gap:6px;">
-              <strong class="sm">🔍 Top ${list.length} 关联主播明细</strong>
-              <span class="badge">本房 ${BIN_LABELS[sr]} × 对方 ${BIN_LABELS[sc]}</span>
-              <span class="xs muted">${sortTitle}</span>
+            <div class="row" style="gap:7px;">
+              <strong class="sm">Top ${list.length} 关联主播明细</strong>
+              <span class="badge"><span class="matrix-lvl-dot" style="background:${MATRIX_BIN_DOTS[sr]};margin-right:4px;"></span>本房 ${MATRIX_BIN_LABELS[sr]} × <span class="matrix-lvl-dot" style="background:${MATRIX_BIN_DOTS[sc]};margin:0 4px 0 3px;"></span>对方 ${MATRIX_BIN_LABELS[sc]}</span>
+              <span class="xs muted">${esc(sortTitle)}</span>
             </div>
-            <span class="xs muted">点击任意主播直达 TA 的 5×5 矩阵 →</span>
+            <span class="xs muted">点击任意主播切换至 TA 的 5×5 矩阵 →</span>
           </div>
           <div class="matrix-top5-grid">
             ${list.map((it, idx) => {
@@ -1749,28 +1936,35 @@ window.VRFans = (function () {
               const tCol = groupColor(tMeta.group);
               const dp = Number(it.delta_pp) || 0;
               const ex = Number(it.excess_cnt) || 0;
+              const ov = Number(it.overlap) || 0;
+              const lf = Number(it.lift_smooth) || 0;
+              const lo = Number(it.lift_lower) || 0;
+              const gs = Number(it.g_score) || 0;
+              const primVal = mode === 'delta_pp'
+                ? `${dp >= 0 ? '+' : ''}${dp.toFixed(2)}`
+                : mode === 'overlap'
+                  ? `${ov.toLocaleString()} 人`
+                  : `${lf.toFixed(2)}×`;
               return `
                 <div class="matrix-top5-item" data-jump-ruid="${Number(it.ruid)}">
                   <div class="between" style="flex-wrap:nowrap;">
                     <div class="row" style="gap:7px;flex-wrap:nowrap;min-width:0;">
                       <span class="mono" style="font-weight:800;color:${idx === 0 ? 'var(--gold)' : 'var(--muted)'};">#${idx + 1}</span>
-                      ${A.renderStreamerAvatarHtml(tName, 30, tCol)}
+                      ${A.renderStreamerAvatarHtml(tName, 26, tCol)}
                       <div style="min-width:0;">
                         <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(tName)}</div>
                         <div class="xs muted">${esc(tMeta.gen || groupLabel(tMeta.group))}</div>
                       </div>
                     </div>
-                    <span class="mono" style="font-weight:800;font-size:14px;color:${scoreColor};flex-shrink:0;">
-                      ${mode === 'delta_pp' ? `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}%` : mode === 'overlap' ? `${Number(it.overlap || 0).toLocaleString()}人` : `${Number(it.lift_smooth || 0).toFixed(2)}×`}
-                    </span>
+                    <span class="mono" style="font-weight:800;font-size:14px;color:${isDark ? '#5eead4' : '#0c5860'};flex-shrink:0;">${primVal}</span>
                   </div>
-                  <div class="xs muted mono" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 6px;">
-                    <span>平滑倍率 <b style="color:var(--fg);">${Number(it.lift_smooth || 0).toFixed(2)}×</b></span>
-                    <span>95%下界 <b style="color:var(--fg);">≥${Number(it.lift_lower || 0).toFixed(2)}×</b></span>
-                    <span>重合 <b style="color:var(--fg);">${Number(it.overlap || 0).toLocaleString()}人</b></span>
-                    <span>超额 <b style="color:var(--c5);">${ex >= 0 ? '+' : ''}${ex.toFixed(1)}</b></span>
-                    <span>Δ基准 <b style="color:var(--c3);">${dp >= 0 ? '+' : ''}${dp.toFixed(2)}%</b></span>
-                    <span>G显著 <b style="color:var(--fg);">${Number(it.g_score || 0).toFixed(1)}</b></span>
+                  <div class="muted mono" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 6px;font-size:11px;line-height:1.35;">
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">倍率 <b style="color:var(--fg);">${lf.toFixed(2)}×</b></span>
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">95%下界 <b style="color:var(--fg);">${lo.toFixed(2)}×</b></span>
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Δ基准 <b style="color:${isDark ? '#5eead4' : '#0f766e'};">${dp >= 0 ? '+' : ''}${dp.toFixed(2)}pp</b></span>
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">超额 <b style="color:var(--c5);">${ex >= 0 ? '+' : ''}${ex.toFixed(1)}</b></span>
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">G-test <b style="color:var(--fg);">${gs.toFixed(1)}</b></span>
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">重合 <b style="color:var(--fg);">${ov.toLocaleString()}人</b></span>
                   </div>
                 </div>
               `;
@@ -1780,55 +1974,416 @@ window.VRFans = (function () {
       }
     }
 
-    bodyEl.innerHTML = `
-      <div class="between">
-        <div class="scroll-row">
-          <span class="xs muted" style="white-space:nowrap;">单元格排序口径:</span>
-          <button class="btn btn-sm${mode === 'lift' ? ' active' : ''}" data-msort="lift">平滑倍率 Top1</button>
-          <button class="btn btn-sm${mode === 'delta_pp' ? ' active' : ''}" data-msort="delta_pp">高出基准百分点 Top1</button>
-          <button class="btn btn-sm${mode === 'overlap' ? ' active' : ''}" data-msort="overlap">绝对人数 Top1</button>
+    const formulaHtml = `
+      <div class="matrix-formula-footer">
+        <div class="matrix-formula-intro">
+          将 ${streamerCount} 个直播间的亮牌账号去重，按账号在本直播间以外出现的直播间数 <i style="font-family:Georgia,serif;">k</i> 自适应分箱（0, 1, 2, 3, 4-5, 6-9, 10-15, 16+，稀少高箱向左合并），并用 Leave-one-out 剔除本直播间自身计算无污染基准率：
         </div>
-        <span class="xs muted">纵轴 = ${esc(name)} 直播间勋章等级 · 横轴 = 对方直播间勋章等级</span>
+        <div class="matrix-formula-eq">
+          <span style="font-weight:700;">基准率 <i style="font-family:Georgia,serif;">E</i> =</span>
+          <span class="m-sigma-wrap"><span class="m-sigma">&Sigma;</span><span class="m-sigma-sub">b</span></span>
+          <span class="m-frac">
+            <span class="m-frac-num">本行属于第 <i style="font-family:Georgia,serif;">b</i> 箱人数</span>
+            <span class="m-frac-den">本直播间该行总人数</span>
+          </span>
+          <span style="font-weight:600;">&times;</span>
+          <span class="m-frac">
+            <span class="m-frac-num">第 <i style="font-family:Georgia,serif;">b</i> 箱中剔除本房后属对方该档人数</span>
+            <span class="m-frac-den">第 <i style="font-family:Georgia,serif;">b</i> 箱剔除本房总人数</span>
+          </span>
+          <span style="margin-left:4px;">，期望重合 <span class="mono" style="font-weight:600;">&mu; = n &times; E</span></span>
+        </div>
+        <div class="matrix-formula-subeq">
+          <span style="display:inline-flex;align-items:center;gap:4px;">
+            <span>平滑倍率 <b class="mono">L</b> =</span>
+            <span class="m-frac">
+              <span class="m-frac-num mono">X + 5</span>
+              <span class="m-frac-den mono">&mu; + 5</span>
+            </span>
+          </span>
+          <span class="muted">&middot;</span>
+          <span>95% 置信下界 <span class="mono"><b>L</b><sub>lower</sub> = Gamma<sup>&minus;1</sup>(0.05; X+2, &mu;+2)</span></span>
+          <span class="muted">&middot;</span>
+          <span>高出基准百分点 <span class="mono"><b>&Delta;pp</b> = (X/n &minus; E) &times; 100</span></span>
+        </div>
+        <div class="matrix-formula-note">
+          贝叶斯平滑先验（m = 5）与 Gamma-Poisson 95% 置信下界（m<sub>0</sub> = 2）可同时消除纯差值（O &minus; E）对大直播间人气的天然倾斜，以及裸倍率（O / E）下 1 人偶然重合带来的极小样本噪声。
+        </div>
       </div>
-
-      <div class="matrix-scroll">
-        <table class="matrix-table">
-          <thead>
-            <tr>
-              <th>本房 ↓ \ 对方 →</th>
-              ${BIN_LABELS.map(lbl => `<th>对方 ${lbl}</th>`).join('')}
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-
-      <div class="matrix-top5-panel">${top5Html}</div>
     `;
 
-    bodyEl.querySelectorAll('[data-msort]').forEach(btn => {
+    const secSortControls = opts.isModal ? `
+      <div class="scroll-row" style="margin-bottom:12px;">
+        <span class="xs muted" style="white-space:nowrap;">口径:</span>
+        <button class="btn btn-sm fm-sort-btn${mode === 'lift' ? ' active' : ''}" data-msort="lift">贝叶斯平滑倍率 (推荐)</button>
+        <button class="btn btn-sm fm-sort-btn${mode === 'delta_pp' ? ' active' : ''}" data-msort="delta_pp">高出基准百分点</button>
+        <button class="btn btn-sm fm-sort-btn${mode === 'overlap' ? ' active' : ''}" data-msort="overlap">绝对重合人数</button>
+      </div>
+    ` : '';
+
+    container.innerHTML = `
+      ${heroHtml}
+      <div class="matrix-board-body">
+        ${secSortControls}
+        <div class="matrix-sec-hdr">
+          <div class="matrix-sec-title-wrap">
+            <span class="matrix-sec-bar"></span>
+            <span class="matrix-sec-title">${esc(METRIC_TITLES[mode] || METRIC_TITLES.lift)}</span>
+          </div>
+          <span class="xs muted">点击任意单元格展开该等级组合 Top 5 关联主播</span>
+        </div>
+
+        <div class="matrix-scroll">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>本直播间 ↓ &nbsp;对方 →</th>
+                ${MATRIX_BIN_LABELS.map((lbl, idx) => `<th><span class="matrix-lvl-dot" style="background:${MATRIX_BIN_DOTS[idx]};"></span>${lbl}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+
+        <div class="matrix-top5-panel">${top5Html}</div>
+        ${formulaHtml}
+      </div>
+    `;
+
+    bindMatrixHeroButtons(container, name, inTieba, opts.isModal);
+
+    container.querySelectorAll('[data-msort]').forEach(btn => {
       btn.addEventListener('click', () => {
         matrixState.sortMode = btn.dataset.msort;
         if (!matrixState.selectedCell || !getCellList(cells[matrixState.selectedCell], matrixState.sortMode).length) {
           matrixState.selectedCell = pickDefaultCell(data, matrixState.sortMode);
         }
-        renderMatrixModal();
+        renderActiveMatrixView();
       });
     });
 
-    bodyEl.querySelectorAll('[data-mcell]').forEach(btn => {
+    container.querySelectorAll('[data-mcell]').forEach(btn => {
       btn.addEventListener('click', () => {
         matrixState.selectedCell = btn.dataset.mcell;
-        renderMatrixModal();
+        renderActiveMatrixView();
       });
     });
 
-    bodyEl.querySelectorAll('[data-jump-ruid]').forEach(card => {
+    container.querySelectorAll('[data-jump-ruid]').forEach(card => {
       card.addEventListener('click', () => {
         const nextRuid = Number(card.dataset.jumpRuid);
-        if (nextRuid) openMatrix(nextRuid, { win: matrixState.win, pushHistory: true });
+        if (nextRuid) {
+          openMatrix(nextRuid, { win: matrixState.win, pushHistory: true, modal: Boolean(opts.isModal) });
+        }
       });
     });
+  }
+
+  function bindMatrixHeroButtons(container, name, inTieba, isModal) {
+    const A = window.VRApp;
+    const tbBtn = container.querySelector('[data-mboard-act="open-tieba"]');
+    if (tbBtn && inTieba && A) {
+      tbBtn.addEventListener('click', () => {
+        if (isModal) closeMatrix();
+        A.jumpToStreamer(name);
+      });
+    }
+  }
+
+  function exportCurrentMatrixPng() {
+    if (!matrixState.data || !window.VRPng || !window.VRPng.exportFansMatrix) return;
+    const ctx = getMatrixHeroContext();
+    window.VRPng.exportFansMatrix(ctx.sMeta, matrixState.data, matrixState.sortMode, manifest, {
+      lit_users: ctx.litUsers,
+      cross_users: ctx.crossUsers,
+      cross_ratio: ctx.crossRatio,
+      date_range: ctx.dateRange,
+      streamer_count: ctx.streamerCount,
+    });
+  }
+
+  function getCurrentHash() {
+    if (subView === 'matrix') {
+      const ruid = matrixState.ruid || pickDefaultMatrixRuid();
+      const params = new URLSearchParams();
+      if (matrixState.win) params.set('win', matrixState.win);
+      if (matrixState.sortMode) params.set('sort', matrixState.sortMode);
+      const qs = params.toString();
+      return ruid ? `#fans/matrix/${ruid}${qs ? '?' + qs : ''}` : `#fans/matrix${qs ? '?' + qs : ''}`;
+    }
+    if (subView === 'trends') return '#fans/trends';
+    if (subView === 'method') return '#fans/method';
+    // Graph view
+    const params = new URLSearchParams();
+    if (curWin && curWin !== '30d') params.set('win', curWin);
+    if (curTier && curTier !== 'all') params.set('tier', curTier);
+    if (selectedIdx >= 0 && nodes[selectedIdx]) params.set('focus', String(nodes[selectedIdx].ruid));
+    const qs = params.toString();
+    return qs ? `#fans/graph?${qs}` : '#fans';
+  }
+
+  function syncFansRouteHash(force) {
+    const A = window.VRApp;
+    if (!A || !A.state || A.state.currentTab !== 'fans') return;
+    if (typeof A.syncRouteHash === 'function') {
+      A.syncRouteHash(getCurrentHash(), { force: Boolean(force) });
+    }
+  }
+
+  function resolveStreamerRuid(token) {
+    if (token == null || token === '') return null;
+    const raw = String(token).trim();
+    if (!raw) return null;
+    const num = Number(raw);
+    if (!isNaN(num) && num > 0 && streamerByRuid.has(num)) return num;
+    const lower = raw.toLowerCase();
+    for (const s of streamerByRuid.values()) {
+      if (s.name === raw) return Number(s.ruid);
+    }
+    for (const s of streamerByRuid.values()) {
+      if (
+        (s.name && s.name.toLowerCase() === lower) ||
+        (s.en && s.en.toLowerCase() === lower) ||
+        (s.medal_name && s.medal_name.toLowerCase() === lower) ||
+        (s.uname && s.uname.toLowerCase() === lower)
+      ) {
+        return Number(s.ruid);
+      }
+    }
+    if (!isNaN(num) && num > 0) return num;
+    return null;
+  }
+
+  async function applyRoute(sub, arg, params) {
+    if (!manifest) {
+      await loadManifest();
+      if (!manifest) return;
+    }
+    const p = params instanceof URLSearchParams ? params : new URLSearchParams(params || '');
+    const validWins = new Set((manifest.windows && manifest.windows.length) ? manifest.windows : ['7d', '30d', '90d', 'all']);
+    const validTiers = new Set((manifest.tiers && manifest.tiers.length) ? manifest.tiers : ['all', 'casual', 'mid', 'core', 'guard']);
+    const validSorts = new Set(['lift', 'delta_pp', 'overlap']);
+
+    const subNorm = String(sub || '').trim().toLowerCase();
+    if (subNorm === 'matrix') {
+      const qWin = (p.get('win') || '').trim();
+      const qSort = (p.get('sort') || '').trim();
+      if (qWin && validWins.has(qWin)) matrixState.win = qWin;
+      if (qSort && validSorts.has(qSort)) matrixState.sortMode = qSort;
+      const targetRuid = resolveStreamerRuid(arg) || pickDefaultMatrixRuid();
+      await openMatrix(targetRuid, { win: matrixState.win, noScroll: true, fromRoute: true });
+      return;
+    }
+    if (subNorm === 'trends') {
+      await switchSubView('trends', { fromRoute: true });
+      return;
+    }
+    if (subNorm === 'method') {
+      await switchSubView('method', { fromRoute: true });
+      return;
+    }
+
+    // Default: graph view (`#fans` or `#fans/graph?...`)
+    const qWin = (p.get('win') || '').trim();
+    const qTier = (p.get('tier') || '').trim();
+    const qFocus = (p.get('focus') || arg || '').trim();
+    if (qWin && validWins.has(qWin)) {
+      curWin = qWin;
+      document.querySelectorAll('.fans-win-btn').forEach(b => b.classList.toggle('active', b.dataset.fwin === curWin));
+    }
+    if (qTier && validTiers.has(qTier)) {
+      curTier = qTier;
+      document.querySelectorAll('.fans-tier-btn').forEach(b => b.classList.toggle('active', b.dataset.ftier === curTier));
+    }
+    await switchSubView('graph', { fromRoute: true });
+    if (qFocus) {
+      const focusRuid = resolveStreamerRuid(qFocus);
+      const idx = nodes.findIndex(nd => (focusRuid != null && nd.ruid === focusRuid) || nd.name === qFocus);
+      if (idx >= 0) {
+        focusNodeSmooth(idx);
+      }
+    }
+  }
+
+  function renderMatrixBoard() {
+    renderMatrixControls();
+    const board = document.getElementById('fans-matrix-board');
+    if (board) renderMatrixBoardInto(board, { isModal: false });
+  }
+
+  function renderActiveMatrixView() {
+    if (matrixState.open) {
+      renderMatrixModal();
+    }
+    if (subView === 'matrix') {
+      renderMatrixBoard();
+      syncFansRouteHash();
+    }
+  }
+
+  async function fetchAndRenderMatrix(ruid, win, opts = {}) {
+    const reqId = ++matrixReqSeq;
+    matrixState.ruid = Number(ruid);
+    matrixState.win = win;
+    matrixState.loading = true;
+    matrixState.error = '';
+    matrixState.data = null;
+    matrixState.selectedCell = null;
+
+    renderActiveMatrixView();
+
+    try {
+      const [gData, mData] = await Promise.all([
+        loadGraph(win, 'all'),
+        loadMatrix(win, ruid),
+      ]);
+      if (reqId !== matrixReqSeq) return;
+      if (gData) {
+        matrixState.graphData = gData;
+        if (!curGraph) curGraph = gData;
+      }
+      matrixState.data = mData;
+      matrixState.loading = false;
+      matrixState.selectedCell = pickDefaultCell(mData, matrixState.sortMode);
+      hydrateKpis();
+      renderActiveMatrixView();
+    } catch (err) {
+      if (reqId !== matrixReqSeq) return;
+      matrixState.loading = false;
+      matrixState.error = err && err.message ? err.message : '加载失败';
+      renderActiveMatrixView();
+    }
+  }
+
+  async function openMatrix(ruid, opts = {}) {
+    if (!manifest) {
+      await loadManifest();
+      if (!manifest) return;
+    }
+
+    const numRuid = Number(ruid) || pickDefaultMatrixRuid();
+    if (!numRuid) return;
+
+    const prevMeta = matrixState.ruid ? streamerByRuid.get(matrixState.ruid) : null;
+    if (opts.pushHistory && matrixState.ruid && matrixState.ruid !== numRuid) {
+      matrixState.history.push({
+        ruid: matrixState.ruid,
+        win: matrixState.win,
+        name: (prevMeta && prevMeta.name) || (matrixState.data && matrixState.data.name) || String(matrixState.ruid),
+      });
+    } else if (!opts.pushHistory && !opts.keepHistory) {
+      matrixState.history = [];
+    }
+
+    const targetWin = opts.win || ((opts.pushHistory || opts.keepHistory) ? matrixState.win : curWin) || '30d';
+
+    // Optional legacy modal mode if explicitly requested
+    if (opts.modal) {
+      matrixState.open = true;
+      const backdrop = document.getElementById('fans-matrix-backdrop');
+      if (backdrop) {
+        backdrop.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+      }
+      await fetchAndRenderMatrix(numRuid, targetWin, opts);
+      return;
+    }
+
+    // Default: route directly into spacious full-width inline `🧩 分等级关联矩阵` sub-view!
+    if (subView !== 'matrix' && !opts.pushHistory && !opts.keepHistory) {
+      matrixState.returnSubView = subView === 'trends' ? 'trends' : 'graph';
+    }
+    if (!opts.fromRoute && window.VRApp && window.VRApp.state && window.VRApp.state.currentTab !== 'fans' && window.VRApp.switchTab) {
+      window.VRApp.switchTab('fans', { fromRoute: true, skipFansRender: true });
+    }
+    subView = 'matrix';
+    const tip = document.getElementById('fans-trend-tooltip');
+    if (tip) tip.classList.add('hidden');
+    document.querySelectorAll('.fans-sub-btn').forEach(b => b.classList.toggle('active', b.dataset.fview === 'matrix'));
+    ['graph', 'matrix', 'trends', 'method'].forEach(v => {
+      const el = document.getElementById('fans-view-' + v);
+      if (el) el.classList.toggle('hidden', v !== 'matrix');
+    });
+
+    await fetchAndRenderMatrix(numRuid, targetWin, opts);
+    if (!opts.fromRoute) syncFansRouteHash();
+    const viewEl = document.getElementById('fans-view-matrix');
+    if (viewEl && typeof viewEl.scrollIntoView === 'function' && !opts.noScroll) {
+      viewEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function closeMatrix() {
+    matrixState.open = false;
+    const backdrop = document.getElementById('fans-matrix-backdrop');
+    if (backdrop) backdrop.classList.add('hidden');
+    const detailBackdrop = document.getElementById('detail-modal-backdrop');
+    if (!detailBackdrop || detailBackdrop.classList.contains('hidden')) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function renderMatrixModal() {
+    const A = window.VRApp;
+    const topbar = document.getElementById('fans-matrix-topbar');
+    const bodyEl = document.getElementById('fans-matrix-body');
+    if (!topbar || !bodyEl || !A || !matrixState.open) return;
+
+    const ctx = getMatrixHeroContext();
+    const { name, gen, medalName, grpCol, litUsers, actualDays } = ctx;
+    const inTieba = hasTiebaProfile(name);
+    const windows = (manifest && manifest.windows) || ['7d', '30d', '90d', 'all'];
+    const prevHist = matrixState.history.length ? matrixState.history[matrixState.history.length - 1] : null;
+    const backBtn = prevHist
+      ? `<button class="btn btn-sm" data-mact="back" title="返回上一位主播矩阵">← 返回 ${esc(prevHist.name || '')}</button>`
+      : '';
+
+    topbar.innerHTML = `
+      <div class="row" style="gap:10px;flex-wrap:nowrap;min-width:0;flex:1;">
+        ${backBtn}
+        ${A.renderStreamerAvatarHtml(name, 46, grpCol)}
+        <div style="min-width:0;">
+          <div class="row" style="gap:6px;">
+            <strong style="font-size:17.5px;">${esc(name)}</strong>
+            ${gen ? `<span class="badge">${esc(gen)}</span>` : ''}
+            ${medalName ? `<span class="fans-medal-tag">🏷️ ${esc(medalName)}</span>` : ''}
+          </div>
+          <div class="xs muted" style="margin-top:2px;">
+            5×5 勋章等级重合矩阵 · ${WIN_LABELS[matrixState.win] || matrixState.win}（实际 ${actualDays} 天）${matrixState.data ? ` · 亮牌 <b class="mono" style="color:var(--fg);">${litUsers.toLocaleString()}</b> 人` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="row" style="gap:6px;">
+        <select data-mact="win-select" title="切换矩阵观测窗口" style="padding:4px 8px;">
+          ${windows.map(w => `<option value="${esc(w)}"${w === matrixState.win ? ' selected' : ''}>${esc(WIN_LABELS[w] || w)}</option>`).join('')}
+        </select>
+        <a href="https://space.bilibili.com/${matrixState.ruid}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">📺 B站主页</a>
+        <button class="btn btn-sm" data-mact="open-tieba" ${inTieba ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;" title="近30天贴吧讨论未进入 Top 60"'}>📋 查贴吧热度</button>
+        <button class="btn btn-sm matrix-btn-teal" data-mact="export-png" ${matrixState.data ? '' : 'disabled style="opacity:0.5;"'}>📤 导出长图 PNG</button>
+        <button class="btn btn-sm" data-mact="close" title="关闭 (ESC)">✕</button>
+      </div>
+    `;
+
+    const bClose = topbar.querySelector('[data-mact="close"]');
+    if (bClose) bClose.addEventListener('click', closeMatrix);
+    const bBack = topbar.querySelector('[data-mact="back"]');
+    if (bBack) bBack.addEventListener('click', () => {
+      const prev = matrixState.history.pop();
+      if (prev) openMatrix(prev.ruid, { win: prev.win, keepHistory: true, modal: true });
+    });
+    const wSel = topbar.querySelector('[data-mact="win-select"]');
+    if (wSel) wSel.addEventListener('change', e => {
+      openMatrix(matrixState.ruid, { win: e.target.value, keepHistory: true, modal: true });
+    });
+    const bTieba = topbar.querySelector('[data-mact="open-tieba"]');
+    if (bTieba && inTieba) bTieba.addEventListener('click', () => {
+      closeMatrix();
+      A.jumpToStreamer(name);
+    });
+    const bPng = topbar.querySelector('[data-mact="export-png"]');
+    if (bPng && matrixState.data) bPng.addEventListener('click', exportCurrentMatrixPng);
+
+    renderMatrixBoardInto(bodyEl, { isModal: true, hideHero: true });
   }
 
   // ==================== VIEW SWITCHING & MAIN RENDER ====================
@@ -1848,24 +2403,42 @@ window.VRFans = (function () {
     startLoop();
   }
 
-  async function switchSubView(next) {
+  async function switchSubView(next, opts = {}) {
     subView = next;
     if (next !== 'trends') {
       const tip = document.getElementById('fans-trend-tooltip');
       if (tip) tip.classList.add('hidden');
     }
     document.querySelectorAll('.fans-sub-btn').forEach(b => b.classList.toggle('active', b.dataset.fview === next));
-    ['graph', 'trends', 'method'].forEach(v => {
+    ['graph', 'matrix', 'trends', 'method'].forEach(v => {
       const el = document.getElementById('fans-view-' + v);
       if (el) el.classList.toggle('hidden', v !== next);
     });
     if (next === 'graph') {
       await loadAndRenderActiveGraph();
+    } else if (next === 'matrix') {
+      if (!manifest) await loadManifest();
+      if (!manifest) return;
+      const targetRuid = matrixState.ruid || pickDefaultMatrixRuid();
+      const targetWin = matrixState.win || curWin || '30d';
+      if (!matrixState.data || matrixState.ruid !== targetRuid || matrixState.win !== targetWin) {
+        await fetchAndRenderMatrix(targetRuid, targetWin);
+      } else {
+        renderMatrixBoard();
+      }
+      hydrateKpis();
     } else if (next === 'trends') {
       await loadTrends();
       renderTrendsChart();
       await renderFansLeaderboard();
+    } else if (next === 'method') {
+      if (!curGraph) {
+        const g = await loadGraph(curWin, 'all');
+        if (g) curGraph = g;
+      }
+      hydrateKpis();
     }
+    if (!opts.fromRoute) syncFansRouteHash();
   }
 
   async function render() {
@@ -1882,6 +2455,15 @@ window.VRFans = (function () {
         bindGraphStageEvents();
         startLoop();
       }
+    } else if (subView === 'matrix') {
+      const targetRuid = matrixState.ruid || pickDefaultMatrixRuid();
+      const targetWin = matrixState.win || curWin || '30d';
+      if ((!matrixState.data && !matrixState.loading) || matrixState.ruid !== targetRuid || matrixState.win !== targetWin) {
+        await fetchAndRenderMatrix(targetRuid, targetWin);
+      } else {
+        renderMatrixBoard();
+      }
+      hydrateKpis();
     } else if (subView === 'trends') {
       await loadTrends();
       renderTrendsChart();
@@ -1911,23 +2493,105 @@ window.VRFans = (function () {
       btn.addEventListener('click', () => switchSubView(btn.dataset.fview));
     });
 
-    // Window pills
+    // Window pills (Graph view)
     document.querySelectorAll('.fans-win-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         curWin = btn.dataset.fwin;
         document.querySelectorAll('.fans-win-btn').forEach(b => b.classList.toggle('active', b.dataset.fwin === curWin));
         await loadAndRenderActiveGraph();
+        syncFansRouteHash();
       });
     });
 
-    // Tier pills
+    // Tier pills (Graph view)
     document.querySelectorAll('.fans-tier-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         curTier = btn.dataset.ftier;
         document.querySelectorAll('.fans-tier-btn').forEach(b => b.classList.toggle('active', b.dataset.ftier === curTier));
         await loadAndRenderActiveGraph();
+        syncFansRouteHash();
       });
     });
+
+    // Inline 5x5 Matrix Board Controls
+    const mSearch = document.getElementById('fans-matrix-search');
+    const mCombo = document.getElementById('fans-matrix-combo');
+    if (mSearch) {
+      mSearch.addEventListener('input', e => renderMatrixSearchCombo(e.target.value));
+      mSearch.addEventListener('focus', e => {
+        renderMatrixSearchCombo(e.target.value);
+      });
+      mSearch.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && mCombo) {
+          const first = mCombo.querySelector('[data-mcombo-ruid]');
+          if (first) first.click();
+        } else if (e.key === 'Escape' && mCombo) {
+          mCombo.classList.add('hidden');
+          mSearch.blur();
+        }
+      });
+      document.addEventListener('click', e => {
+        if (mCombo && !mCombo.contains(e.target) && e.target !== mSearch) {
+          mCombo.classList.add('hidden');
+        }
+      });
+    }
+
+    const mPrev = document.getElementById('fans-matrix-prev-btn');
+    const mNext = document.getElementById('fans-matrix-next-btn');
+    if (mPrev) {
+      mPrev.addEventListener('click', () => {
+        const ordered = getOrderedMatrixStreamers();
+        const idx = ordered.findIndex(s => Number(s.ruid) === Number(matrixState.ruid));
+        if (idx > 0) openMatrix(ordered[idx - 1].ruid, { win: matrixState.win, pushHistory: true, noScroll: true });
+      });
+    }
+    if (mNext) {
+      mNext.addEventListener('click', () => {
+        const ordered = getOrderedMatrixStreamers();
+        const idx = ordered.findIndex(s => Number(s.ruid) === Number(matrixState.ruid));
+        if (idx >= 0 && idx + 1 < ordered.length) {
+          openMatrix(ordered[idx + 1].ruid, { win: matrixState.win, pushHistory: true, noScroll: true });
+        }
+      });
+    }
+
+    document.querySelectorAll('.fm-win-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextWin = btn.dataset.fmwin;
+        if (!nextWin || nextWin === matrixState.win) return;
+        const targetRuid = matrixState.ruid || pickDefaultMatrixRuid();
+        fetchAndRenderMatrix(targetRuid, nextWin);
+      });
+    });
+
+    document.querySelectorAll('.fm-sort-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextSort = btn.dataset.fmsort;
+        if (!nextSort || nextSort === matrixState.sortMode) return;
+        matrixState.sortMode = nextSort;
+        if (matrixState.data) {
+          const cells = matrixState.data.cells || {};
+          if (!matrixState.selectedCell || !getCellList(cells[matrixState.selectedCell], matrixState.sortMode).length) {
+            matrixState.selectedCell = pickDefaultCell(matrixState.data, matrixState.sortMode);
+          }
+        }
+        renderActiveMatrixView();
+      });
+    });
+
+    const mShare = document.getElementById('fans-matrix-share-btn');
+    if (mShare) {
+      mShare.addEventListener('click', () => {
+        syncFansRouteHash(true);
+        if (window.VRApp && typeof window.VRApp.copyShareUrl === 'function') {
+          window.VRApp.copyShareUrl(mShare);
+        }
+      });
+    }
+
+    const mExport = document.getElementById('fans-matrix-export-btn');
+    if (mExport) mExport.addEventListener('click', exportCurrentMatrixPng);
 
     // Density slider
     const dSlider = document.getElementById('fans-density-slider');
@@ -1974,6 +2638,7 @@ window.VRFans = (function () {
       anchorExpanded = false;
       fitCamera(true);
       renderAnchorPanel();
+      syncFansRouteHash();
     });
     if (expBtn) expBtn.addEventListener('click', () => {
       const canvas = document.getElementById('fans-graph-canvas');
@@ -2037,5 +2702,5 @@ window.VRFans = (function () {
     }
   }
 
-  return { init, render, openMatrix, closeMatrix, onResize };
+  return { init, render, switchSubView, openMatrix, closeMatrix, onResize, applyRoute, getCurrentHash };
 })();

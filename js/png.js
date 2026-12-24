@@ -920,37 +920,49 @@ window.VRPng = (function () {
     openModal(title, filename, c);
   }
 
-  // 7. 5x5 Medal Overlap Matrix Shareable 2x Retina Poster PNG
-  async function exportFansMatrix(streamerMeta, matrixData, sortMode, manifest) {
-    const A = window.VRApp;
-    const pal = getPal();
+  // 7. Editorial 5x5 Medal Level Overlap Matrix 2x Retina Poster PNG
+  async function exportFansMatrix(streamerMeta, matrixData, sortMode, manifest, extraMeta) {
+    const A = window.VRApp || {};
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const BIN_LABELS = ['1–10 级', '11–20 级', '21–30 级', '31–40 级', '41+ 级'];
+    const BIN_LABELS = ['1-10 级', '11-20 级', '21-30 级', '31-40 级', '41+ 级'];
+    const BIN_DOTS = ['#7aa2c8', '#e56b82', '#38a3d1', '#4c6ef5', '#8b5cf6'];
     const WIN_LABELS = { '7d': '近7天', '30d': '近30天', '90d': '近90天', 'all': '全量累计' };
+    const WIN_HERO_DESC = { '7d': '滚动7天观察', '30d': '滚动30天观察', '90d': '滚动90天观察', 'all': '全量累计观察' };
     const MODE_META = {
-      lift: { key: 'top_by_lift', badge: '口径：平滑倍率 Top 1', accent: pal.c1 },
-      delta_pp: { key: 'top_by_delta_pp', badge: '口径：高出基准百分点 Top 1', accent: pal.c3 },
-      overlap: { key: 'top_by_overlap', badge: '口径：绝对重合人数 Top 1', accent: pal.c5 },
+      lift: { key: 'top_by_lift', title: '贝叶斯平滑倍率（去偏置浓度）' },
+      delta_pp: { key: 'top_by_delta_pp', title: '高出基准的百分点' },
+      overlap: { key: 'top_by_overlap', title: '实际重合人数' },
     };
     const mm = MODE_META[sortMode] || MODE_META.lift;
 
-    const groupsMap = new Map(((manifest && manifest.groups) || []).map(g => [g.id, g]));
     const streamersMap = new Map(((manifest && manifest.streamers) || []).map(s => [Number(s.ruid), s]));
-    const getGrpColor = gid => (groupsMap.get(gid) && groupsMap.get(gid).color) || pal.c1;
-
     const name = (streamerMeta && streamerMeta.name) || (matrixData && matrixData.name) || String((matrixData && matrixData.ruid) || '');
     const gen = (streamerMeta && streamerMeta.gen) || '';
     const medalName = (streamerMeta && streamerMeta.medal_name) || '';
-    const grpCol = getGrpColor(streamerMeta && streamerMeta.group);
     const win = (matrixData && matrixData.window) || '30d';
     const winLbl = WIN_LABELS[win] || win;
+    const winDesc = WIN_HERO_DESC[win] || winLbl;
     const actualDays = (matrixData && matrixData.actual_days) || (manifest && manifest.actual_days) || 1;
     const latestDate = (manifest && manifest.latest_date) || '';
     const rowTotals = (matrixData && matrixData.row_totals) || [0, 0, 0, 0, 0];
-    const totalLit = rowTotals.reduce((acc, v) => acc + (Number(v) || 0), 0);
+    const rowSum = rowTotals.reduce((acc, v) => acc + (Number(v) || 0), 0);
+    const totalLit = (extraMeta && Number(extraMeta.lit_users)) || rowSum;
+    const crossUsers = extraMeta && extraMeta.cross_users != null ? Number(extraMeta.cross_users)
+      : (streamerMeta && streamerMeta.cross_users != null ? Number(streamerMeta.cross_users) : null);
+    const crossRatio = extraMeta && extraMeta.cross_ratio != null ? Number(extraMeta.cross_ratio)
+      : (streamerMeta && streamerMeta.cross_ratio != null ? Number(streamerMeta.cross_ratio) : null);
+    const streamerCount = (extraMeta && Number(extraMeta.streamer_count))
+      || (manifest && manifest.streamers && manifest.streamers.length)
+      || 108;
+    const rawRange = (extraMeta && Array.isArray(extraMeta.date_range) && extraMeta.date_range.length === 2)
+      ? extraMeta.date_range
+      : [latestDate, latestDate];
+    const fmtDot = s => String(s || '').replace(/-/g, '.');
+    const d0 = fmtDot(rawRange[0]);
+    const d1 = fmtDot(rawRange[1] || rawRange[0]);
+    const dateRangeTxt = d0 && d1 ? `${d0} — ${d1}` : (d0 || winLbl);
     const cells = (matrixData && matrixData.cells) || {};
 
-    // Compute max overlap across Top-1 items for overlap heatmap normalization
     let maxOv = 1;
     for (let r = 0; r < 5; r++) {
       for (let col = 0; col < 5; col++) {
@@ -960,75 +972,156 @@ window.VRPng = (function () {
       }
     }
 
-    const W = 920, H = 824;
+    const theme = isDark ? {
+      bg: '#0f172a',
+      hdrTile: '#1e293b',
+      emptyTile: '#162033',
+      border: '#253349',
+      fg: '#f1f5f9',
+      muted: '#94a3b8',
+      cellMuted: '#94a3b8',
+      cellVal: '#5eead4',
+      cellValSubtle: '#7dd3c8',
+      accentBar: '#14b8a6',
+      subEqBg: '#162033',
+      noteFg: '#cbd5e1',
+      linkFg: '#2dd4bf',
+    } : {
+      bg: '#ffffff',
+      hdrTile: '#f1f5f9',
+      emptyTile: '#f8fafc',
+      border: '#e2e8f0',
+      fg: '#0f172a',
+      muted: '#64748b',
+      cellMuted: '#4b646c',
+      cellVal: '#0c5860',
+      cellValSubtle: '#526b73',
+      accentBar: '#0d9488',
+      subEqBg: '#f8fafc',
+      noteFg: '#334155',
+      linkFg: '#0d9488',
+    };
+
+    const W = 1040, H = 884;
     const { c, ctx } = createCanvas(W, H);
-    ctx.fillStyle = pal.bg;
+    ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, W, H);
 
-    // 1) Header Card
-    fillRoundRect(ctx, 20, 20, W - 40, 104, 14, pal.card, pal.border);
-    await drawCircleAvatar(ctx, 74, 72, 34, A.getStreamerAvatarDataUrl(name), name, A.hashColor(name), grpCol);
+    // 1) Editorial Dark Slate-Teal Hero Banner (#102630 -> #193b47 -> #1e4854)
+    const heroH = 118;
+    const heroGrad = ctx.createLinearGradient(0, 0, W, heroH);
+    heroGrad.addColorStop(0, '#102630');
+    heroGrad.addColorStop(0.58, '#193b47');
+    heroGrad.addColorStop(1, '#1e4854');
+    ctx.fillStyle = heroGrad;
+    ctx.fillRect(0, 0, W, heroH);
 
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.font = `800 22px ${FONT}`; ctx.fillStyle = pal.fg;
-    ctx.fillText(`${truncText(ctx, name, 240)} · 5×5 粉丝团勋章重合矩阵`, 122, 54);
+    // 68px circular Bilibili avatar with crisp white border
+    const avDataUrl = A.getStreamerAvatarDataUrl ? A.getStreamerAvatarDataUrl(name) : '';
+    const fallbackCol = A.hashColor ? A.hashColor(name) : '#0d9488';
+    await drawCircleAvatar(ctx, 68, 59, 34, avDataUrl, name, fallbackCol, 'rgba(255, 255, 255, 0.88)');
 
-    const subParts = [gen, medalName ? `牌子「${medalName}」` : '', `${winLbl}（实际观测 ${actualDays} 天）`, `亮牌 ${totalLit.toLocaleString()} 人`].filter(Boolean);
-    ctx.font = `500 12.5px ${FONT}`; ctx.fillStyle = pal.muted;
-    ctx.fillText(subParts.join(' · '), 122, 88);
+    // Hero left text
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `500 12.5px ${FONT}`;
+    ctx.fillStyle = '#84cdd2';
+    const eyebrowExtras = [gen, medalName ? `牌子「${medalName}」` : ''].filter(Boolean).join(' · ');
+    const eyebrowTxt = `VirtuaReal ${streamerCount} 位主播  /  ${winDesc} · 已累计 ${actualDays} 天` + (eyebrowExtras ? `  ·  ${eyebrowExtras}` : '');
+    ctx.fillText(truncText(ctx, eyebrowTxt, 560), 118, 37);
 
-    // Active metric badge on right
-    const badgeW = 198, badgeX = W - 36 - badgeW;
-    fillRoundRect(ctx, badgeX, 38, badgeW, 30, 15, mm.accent + '22', mm.accent, 1.3);
-    ctx.textAlign = 'center'; ctx.font = `700 12px ${FONT}`; ctx.fillStyle = mm.accent;
-    ctx.fillText(mm.badge, badgeX + badgeW / 2, 53.5);
+    ctx.font = `800 24px ${FONT}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(truncText(ctx, `${name} · 勋章等级与粉丝重合`, 560), 118, 72);
 
-    ctx.textAlign = 'right'; ctx.font = `500 11px ${MONO}`; ctx.fillStyle = pal.muted;
-    ctx.fillText(latestDate ? `数据截至 ${latestDate}` : 'B站亮牌粉丝团聚合', W - 38, 90);
+    // Hero right date range & stats
+    ctx.textAlign = 'right';
+    ctx.font = `700 17.5px ${MONO}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(dateRangeTxt, W - 34, 42);
 
-    // 2) 5x5 Heatmap Matrix Card
-    const cardX = 20, cardY = 136, cardW = W - 40, cardH = 626;
-    fillRoundRect(ctx, cardX, cardY, cardW, cardH, 14, pal.card, pal.border);
+    ctx.font = `500 13.5px ${FONT}`;
+    ctx.fillStyle = 'rgba(206, 233, 238, 0.92)';
+    const statsTxt = (crossUsers != null && crossRatio != null)
+      ? `本直播间 ${totalLit.toLocaleString()} 人   跨直播间 ${crossUsers.toLocaleString()} 人（${(crossRatio * 100).toFixed(1)}%）`
+      : `本直播间 ${totalLit.toLocaleString()} 人   窗口 ${winLbl}`;
+    ctx.fillText(statsTxt, W - 34, 74);
 
-    const padX = 16, padY = 14, gap = 8;
-    const rowHdrW = 112;
-    const colHdrH = 38;
-    const cellW = (cardW - padX * 2 - rowHdrW - gap * 5) / 5;
-    const cellH = (cardH - padY * 2 - colHdrH - gap * 5) / 5;
-    const gridX = cardX + padX;
-    const gridY = cardY + padY;
+    // 2) Teal Accent Bar Section Header
+    fillRoundRect(ctx, 30, 136, 4.5, 20, 2, theme.accentBar);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 17px ${FONT}`;
+    ctx.fillStyle = theme.fg;
+    ctx.fillText(mm.title, 44, 146.5);
+
+    ctx.textAlign = 'right';
+    ctx.font = `500 11.5px ${FONT}`;
+    ctx.fillStyle = theme.muted;
+    ctx.fillText('单元格展示 Top 1 关联主播 · 自适应 k 分箱 + Leave-one-out 去偏置', W - 30, 146.5);
+
+    // 3) Spacious 5x5 Rounded-Tile Mint-Teal Heatmap Grid
+    const gridX = 30, gridY = 172, gridW = W - 60;
+    const gap = 9;
+    const rowHdrW = 148;
+    const colHdrH = 42;
+    const cellW = (gridW - rowHdrW - gap * 5) / 5;
+    const cellH = 86;
 
     // Corner axis header
-    fillRoundRect(ctx, gridX, gridY, rowHdrW, colHdrH, 8, pal.bg, pal.border, 0.9);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = `600 11px ${FONT}`; ctx.fillStyle = pal.muted;
-    ctx.fillText('本房 ↓ \\ 对方 →', gridX + rowHdrW / 2, gridY + colHdrH / 2);
+    fillRoundRect(ctx, gridX, gridY, rowHdrW, colHdrH, 8, theme.hdrTile);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 12.5px ${FONT}`;
+    ctx.fillStyle = theme.fg;
+    ctx.fillText('本直播间 ↓  对方 →', gridX + rowHdrW / 2, gridY + colHdrH / 2 + 0.5);
 
-    // Column headers (target streamer medal level bins)
+    // Column headers with colored level dots
     for (let col = 0; col < 5; col++) {
       const cx = gridX + rowHdrW + gap + col * (cellW + gap);
-      fillRoundRect(ctx, cx, gridY, cellW, colHdrH, 8, pal.bg, pal.border, 0.9);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = `700 12px ${FONT}`; ctx.fillStyle = pal.fg;
-      ctx.fillText(`对方 ${BIN_LABELS[col]}`, cx + cellW / 2, gridY + colHdrH / 2);
+      fillRoundRect(ctx, cx, gridY, cellW, colHdrH, 8, theme.hdrTile);
+      ctx.font = `700 13px ${FONT}`;
+      const lbl = BIN_LABELS[col];
+      const tw = ctx.measureText(lbl).width;
+      const dotR = 4.5;
+      const totalW = dotR * 2 + 6 + tw;
+      const sx = cx + (cellW - totalW) / 2;
+      ctx.beginPath();
+      ctx.arc(sx + dotR, gridY + colHdrH / 2, dotR, 0, Math.PI * 2);
+      ctx.fillStyle = BIN_DOTS[col];
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = theme.fg;
+      ctx.fillText(lbl, sx + dotR * 2 + 6, gridY + colHdrH / 2 + 0.5);
     }
 
     // 5 Rows x 5 Cols
-    const rgbBase = sortMode === 'delta_pp' ? '124, 58, 237' : sortMode === 'overlap' ? '5, 150, 105' : '37, 99, 235';
     for (let r = 0; r < 5; r++) {
       const ry = gridY + colHdrH + gap + r * (cellH + gap);
       const rTot = Number(rowTotals[r]) || 0;
-      const rPct = totalLit > 0 ? ((100 * rTot) / totalLit).toFixed(1) : '0.0';
 
-      // Row header
-      fillRoundRect(ctx, gridX, ry, rowHdrW, cellH, 9, pal.bg, pal.border, 0.9);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = `700 12.5px ${FONT}`; ctx.fillStyle = pal.fg;
-      ctx.fillText(BIN_LABELS[r], gridX + rowHdrW / 2, ry + cellH * 0.34);
-      ctx.font = `700 12px ${MONO}`; ctx.fillStyle = pal.c1;
-      ctx.fillText(`${rTot.toLocaleString()} 人`, gridX + rowHdrW / 2, ry + cellH * 0.58);
-      ctx.font = `500 10.5px ${MONO}`; ctx.fillStyle = pal.muted;
-      ctx.fillText(`占 ${rPct}%`, gridX + rowHdrW / 2, ry + cellH * 0.78);
+      // Row header tile
+      fillRoundRect(ctx, gridX, ry, rowHdrW, cellH, 8, theme.hdrTile);
+      ctx.font = `700 13.5px ${FONT}`;
+      const rLbl = BIN_LABELS[r];
+      const rTw = ctx.measureText(rLbl).width;
+      const rDotR = 4.5;
+      const rTotW = rDotR * 2 + 6 + rTw;
+      const rSx = gridX + (rowHdrW - rTotW) / 2;
+      ctx.beginPath();
+      ctx.arc(rSx + rDotR, ry + 32, rDotR, 0, Math.PI * 2);
+      ctx.fillStyle = BIN_DOTS[r];
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = theme.fg;
+      ctx.fillText(rLbl, rSx + rDotR * 2 + 6, ry + 32.5);
+
+      ctx.textAlign = 'center';
+      ctx.font = `500 12px ${MONO}`;
+      ctx.fillStyle = theme.muted;
+      ctx.fillText(`${rTot.toLocaleString()} 人`, gridX + rowHdrW / 2, ry + 57);
 
       for (let col = 0; col < 5; col++) {
         const cx = gridX + rowHdrW + gap + col * (cellW + gap);
@@ -1037,77 +1130,211 @@ window.VRPng = (function () {
         const top = list[0];
 
         if (!top) {
-          fillRoundRect(ctx, cx, ry, cellW, cellH, 9, pal.bg, pal.border, 0.7);
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.font = `500 14px ${MONO}`; ctx.fillStyle = pal.muted;
+          fillRoundRect(ctx, cx, ry, cellW, cellH, 10, theme.emptyTile, theme.border, 0.8);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = `500 14px ${MONO}`;
+          ctx.fillStyle = theme.muted;
           ctx.fillText('—', cx + cellW / 2, ry + cellH / 2);
           continue;
         }
 
         const tMeta = streamersMap.get(Number(top.ruid));
         const tName = top.name || (tMeta && tMeta.name) || String(top.ruid);
-        const tGrpCol = getGrpColor(tMeta && tMeta.group);
+        const ovNum = Number(top.overlap) || 0;
+        const lfNum = Number(top.lift_smooth) || 0;
+        const dpNum = Number(top.delta_pp) || 0;
 
         let intensity = 0;
+        let isSubtle = false;
         if (sortMode === 'delta_pp') {
-          intensity = Math.min(1, Math.max(0, (Number(top.delta_pp) || 0) / 25));
+          intensity = Math.min(1, Math.pow(Math.max(0, dpNum) / 18, 0.65));
+          isSubtle = dpNum < 1.0;
         } else if (sortMode === 'overlap') {
-          intensity = Math.min(1, Math.max(0, Math.sqrt(Number(top.overlap) || 0) / Math.sqrt(maxOv)));
+          intensity = Math.min(1, Math.sqrt(Math.max(0, ovNum) / Math.max(maxOv, 1)));
+          isSubtle = ovNum < 10;
         } else {
-          intensity = Math.min(1, Math.max(0, Math.log(Math.max(1, Number(top.lift_smooth) || 1)) / Math.log(12)));
-        }
-        const bgAlpha = isDark ? (0.10 + 0.38 * intensity) : (0.06 + 0.28 * intensity);
-        const borderAlpha = 0.22 + 0.48 * intensity;
-        fillRoundRect(
-          ctx, cx, ry, cellW, cellH, 9,
-          `rgba(${rgbBase}, ${bgAlpha.toFixed(2)})`,
-          `rgba(${rgbBase}, ${borderAlpha.toFixed(2)})`,
-          1.1
-        );
-
-        // Circular Bilibili avatar
-        await drawCircleAvatar(ctx, cx + cellW / 2, ry + 26, 17, A.getStreamerAvatarDataUrl(tName), tName, A.hashColor(tName), tGrpCol);
-
-        // Streamer short name
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.font = `700 12px ${FONT}`; ctx.fillStyle = pal.fg;
-        ctx.fillText(truncText(ctx, tName, cellW - 12), cx + cellW / 2, ry + 56);
-
-        // Primary score + secondary info
-        let primaryTxt = '';
-        let secTxt = '';
-        const dpVal = Number(top.delta_pp) || 0;
-        const dpFmt = `${dpVal >= 0 ? '+' : ''}${dpVal.toFixed(1)}%`;
-        if (sortMode === 'delta_pp') {
-          primaryTxt = dpFmt;
-          secTxt = `${Number(top.overlap || 0).toLocaleString()}人 · ${Number(top.lift_smooth || 0).toFixed(1)}×`;
-        } else if (sortMode === 'overlap') {
-          primaryTxt = `${Number(top.overlap || 0).toLocaleString()}人`;
-          secTxt = `${Number(top.lift_smooth || 0).toFixed(1)}× · ${dpFmt}`;
-        } else {
-          primaryTxt = `${Number(top.lift_smooth || 0).toFixed(1)}×`;
-          secTxt = `${Number(top.overlap || 0).toLocaleString()}人 · ${dpFmt}`;
+          intensity = Math.min(1, Math.max(0, Math.log(Math.max(1, lfNum)) / Math.log(5.5)));
+          isSubtle = lfNum < 1.35;
         }
 
-        ctx.font = `800 12.5px ${MONO}`; ctx.fillStyle = mm.accent;
-        ctx.fillText(primaryTxt, cx + cellW / 2, ry + 74);
+        const tileFill = isDark
+          ? `rgba(20, 184, 166, ${(0.06 + 0.34 * intensity).toFixed(2)})`
+          : `rgba(13, 148, 136, ${(0.04 + 0.36 * intensity).toFixed(2)})`;
+        const tileStroke = isDark
+          ? `rgba(45, 212, 191, ${(0.12 + 0.28 * intensity).toFixed(2)})`
+          : `rgba(13, 148, 136, ${(0.08 + 0.22 * intensity).toFixed(2)})`;
+        fillRoundRect(ctx, cx, ry, cellW, cellH, 10, tileFill, tileStroke, 1);
 
-        ctx.font = `500 10px ${MONO}`; ctx.fillStyle = pal.muted;
-        ctx.fillText(truncText(ctx, secTxt, cellW - 10), cx + cellW / 2, ry + 91);
+        // Line 1: Centered 28px Bilibili avatar + bold short name
+        ctx.font = `700 13.5px ${FONT}`;
+        const dispName = truncText(ctx, tName, cellW - 46);
+        const nameW = ctx.measureText(dispName).width;
+        const avR = 14;
+        const line1W = avR * 2 + 7 + nameW;
+        const l1X = cx + (cellW - line1W) / 2;
+        const tAvUrl = A.getStreamerAvatarDataUrl ? A.getStreamerAvatarDataUrl(tName) : '';
+        const tFbCol = A.hashColor ? A.hashColor(tName) : '#0d9488';
+        await drawCircleAvatar(ctx, l1X + avR, ry + 30, avR, tAvUrl, tName, tFbCol, null);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = `700 13.5px ${FONT}`;
+        ctx.fillStyle = theme.fg;
+        ctx.fillText(dispName, l1X + avR * 2 + 7, ry + 30.5);
+
+        // Line 2: Centered muted count + bold primary value
+        let leftTxt = '', rightTxt = '', leftBold = false;
+        const dpFmt = `${dpNum >= 0 ? '+' : ''}${dpNum.toFixed(2)}`;
+        if (sortMode === 'delta_pp') {
+          leftTxt = `${ovNum.toLocaleString()} 人`;
+          rightTxt = dpFmt;
+        } else if (sortMode === 'overlap') {
+          leftTxt = `${ovNum.toLocaleString()} 人`;
+          rightTxt = `(${lfNum.toFixed(2)}×)`;
+          leftBold = true;
+        } else {
+          leftTxt = `${ovNum.toLocaleString()} 人`;
+          rightTxt = `${lfNum.toFixed(2)}×`;
+        }
+
+        const valCol = isSubtle ? theme.cellValSubtle : theme.cellVal;
+        const leftFont = leftBold ? `800 12.5px ${MONO}` : `500 12px ${MONO}`;
+        const rightFont = leftBold ? `500 11.5px ${MONO}` : `800 13px ${MONO}`;
+        ctx.font = leftFont;
+        const lw = ctx.measureText(leftTxt).width;
+        ctx.font = rightFont;
+        const rw = ctx.measureText(rightTxt).width;
+        const l2X = cx + (cellW - (lw + 6 + rw)) / 2;
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = leftFont;
+        ctx.fillStyle = leftBold ? valCol : theme.cellMuted;
+        ctx.fillText(leftTxt, l2X, ry + 61);
+
+        ctx.font = rightFont;
+        ctx.fillStyle = leftBold ? theme.cellMuted : valCol;
+        ctx.fillText(rightTxt, l2X + lw + 6, ry + 61);
       }
     }
 
-    // 3) Legend & Footer
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.font = `500 11px ${FONT}`; ctx.fillStyle = pal.muted;
-    ctx.fillText('算法：自适应 k 分箱 + Leave-one-out 去偏置 + 贝叶斯平滑倍率 (m=5) + Gamma-Poisson 95% 下界', 24, H - 42);
+    // 4) Editorial Visual Fraction Formula Footer
+    ctx.beginPath();
+    ctx.moveTo(30, 706);
+    ctx.lineTo(W - 30, 706);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
-    ctx.font = `500 11px ${FONT}`; ctx.fillStyle = pal.muted;
-    ctx.fillText(`VirtuaReal 粉丝团星图 · 5×5 勋章重合矩阵 (${latestDate || winLbl})`, 24, H - 18);
-    ctx.textAlign = 'right'; ctx.font = `600 11px ${MONO}`; ctx.fillStyle = pal.c1;
-    ctx.fillText('dumpling233.github.io/vr-tieba-dashboard', W - 24, H - 18);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `500 10.5px ${FONT}`;
+    ctx.fillStyle = theme.muted;
+    ctx.fillText(
+      `将 ${streamerCount} 个直播间亮牌账号去重，按账号在本直播间外出现的房间数 k 自适应分箱（0, 1, 2, 3, 4-5, 6-9, 10-15, 16+，稀少高箱向左合并），并以 Leave-one-out 剔除本房计算无污染基准率：`,
+      30, 725, W - 60
+    );
 
-    openModal(`${name} · 5×5 勋章重合矩阵战报图`, `vr_fans_matrix_${name}_${win}_${sortMode}.png`, c);
+    // Visual Fraction Equation 1 (measured and horizontally centered)
+    const eqY = 768;
+    const f1Num = '本行属于第 b 箱人数';
+    const f1Den = '本直播间该行总人数';
+    const f2Num = '第 b 箱中剔除本房后属对方该档人数';
+    const f2Den = '第 b 箱剔除本房总人数';
+    const preTxt = '基准率 E =';
+    const postTxt = '，期望重合 μ = n × E';
+
+    ctx.font = `700 13.5px ${FONT}`;
+    const preW = ctx.measureText(preTxt).width;
+    const postW = ctx.measureText(postTxt).width;
+    ctx.font = `500 11.5px ${FONT}`;
+    const f1W = Math.max(ctx.measureText(f1Num).width, ctx.measureText(f1Den).width) + 14;
+    const f2W = Math.max(ctx.measureText(f2Num).width, ctx.measureText(f2Den).width) + 14;
+    const sigW = 22;
+    const mulW = 16;
+    const eqTotalW = preW + 10 + sigW + 8 + f1W + 10 + mulW + 10 + f2W + 10 + postW;
+    let curX = (W - eqTotalW) / 2;
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 13.5px ${FONT}`;
+    ctx.fillStyle = theme.fg;
+    ctx.fillText(preTxt, curX, eqY);
+    curX += preW + 10;
+
+    // Sigma with subscript b
+    ctx.textAlign = 'center';
+    ctx.font = `400 25px Georgia, "Times New Roman", serif`;
+    ctx.fillStyle = theme.fg;
+    ctx.fillText('Σ', curX + sigW / 2, eqY - 2);
+    ctx.font = `italic 10.5px Georgia, "Times New Roman", serif`;
+    ctx.fillStyle = theme.muted;
+    ctx.fillText('b', curX + sigW / 2, eqY + 15);
+    curX += sigW + 8;
+
+    const drawFrac = (x, width, num, den) => {
+      const cxF = x + width / 2;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `500 11.5px ${FONT}`;
+      ctx.fillStyle = theme.fg;
+      ctx.fillText(num, cxF, eqY - 10);
+      ctx.beginPath();
+      ctx.moveTo(x, eqY);
+      ctx.lineTo(x + width, eqY);
+      ctx.strokeStyle = theme.fg;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillText(den, cxF, eqY + 11);
+    };
+
+    drawFrac(curX, f1W, f1Num, f1Den);
+    curX += f1W + 10;
+
+    ctx.textAlign = 'center';
+    ctx.font = `600 14px ${FONT}`;
+    ctx.fillStyle = theme.fg;
+    ctx.fillText('×', curX + mulW / 2, eqY);
+    curX += mulW + 10;
+
+    drawFrac(curX, f2W, f2Num, f2Den);
+    curX += f2W + 10;
+
+    ctx.textAlign = 'left';
+    ctx.font = `600 13px ${FONT}`;
+    ctx.fillStyle = theme.fg;
+    ctx.fillText(postTxt, curX, eqY);
+
+    // Secondary Equation Pill (Smooth Lift, Gamma-Poisson 95% Lower Bound, Delta pp)
+    fillRoundRect(ctx, 30, 800, W - 60, 28, 7, theme.subEqBg, theme.border, 0.8);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 11px ${MONO}`;
+    ctx.fillStyle = theme.fg;
+    ctx.fillText(
+      '平滑倍率 L = (X + 5) / (μ + 5)   ·   95% 置信下界 L_lower = Gamma⁻¹(0.05; X+2, μ+2)   ·   高出基准百分点 Δpp = (X/n − E) × 100',
+      W / 2, 814.5, W - 76
+    );
+
+    // Footnote & Watermark
+    ctx.textAlign = 'left';
+    ctx.font = `600 11px ${FONT}`;
+    ctx.fillStyle = theme.noteFg;
+    ctx.fillText(
+      '引入贝叶斯平滑先验（m = 5）与 Gamma-Poisson 95% 置信下界（m₀ = 2），既消除纯差值对大直播间人气的倾斜，也抑制 1 人偶然重合噪声。',
+      30, 845, W - 60
+    );
+
+    ctx.font = `500 11px ${FONT}`;
+    ctx.fillStyle = theme.muted;
+    ctx.fillText(`VirtuaReal 粉丝团星图 · 5×5 勋章等级重合矩阵 (${latestDate || winLbl})`, 30, 868);
+    ctx.textAlign = 'right';
+    ctx.font = `600 11px ${MONO}`;
+    ctx.fillStyle = theme.linkFg;
+    ctx.fillText('dumpling233.github.io/vr-tieba-dashboard', W - 30, 868);
+
+    openModal(`${name} · 5×5 勋章等级与粉丝重合矩阵`, `vr_fans_matrix_${name}_${win}_${sortMode}.png`, c);
   }
 
   return { exportUserCard, exportStreamerCard, exportBattle, exportArena, exportStreamerRank, exportUserRank, exportHotPosts, exportRawCanvas, exportFansMatrix };

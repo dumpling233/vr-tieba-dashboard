@@ -394,8 +394,213 @@ window.VRApp = (function () {
     switchTab('battle');
   }
 
+  // ==================== SHAREABLE URL HASH ROUTING & CLIPBOARD ====================
+  const VALID_TABS = new Set(['leaderboard', 'users', 'arena', 'battle', 'hotposts', 'trends', 'structure', 'fans', 'method']);
+  let applyingRoute = false;
+  let lastSyncedHash = '';
+
+  function safeDecodeSeg(s) {
+    try { return decodeURIComponent(s); } catch (_) { return String(s || ''); }
+  }
+
+  function parseRouteFromLocation() {
+    const rawHash = (window.location && window.location.hash) || '';
+    const rawSearch = (window.location && window.location.search) || '';
+    const searchParams = new URLSearchParams(rawSearch.replace(/^\?/, ''));
+
+    if (rawHash && rawHash !== '#' && rawHash !== '#/') {
+      const stripped = rawHash.replace(/^#\/?/, '');
+      const qIdx = stripped.indexOf('?');
+      const pathPart = qIdx >= 0 ? stripped.slice(0, qIdx) : stripped;
+      const queryPart = qIdx >= 0 ? stripped.slice(qIdx + 1) : '';
+      const segs = pathPart.split('/').filter(Boolean).map(safeDecodeSeg);
+      const params = new URLSearchParams(queryPart);
+      if (segs.length && VALID_TABS.has(segs[0])) {
+        return {
+          tab: segs[0],
+          sub: segs[1] || '',
+          arg: segs[2] || '',
+          params,
+          fromSearch: false,
+          hasExplicitRoute: true,
+        };
+      }
+    }
+
+    const qTab = (searchParams.get('tab') || '').trim().toLowerCase();
+    if (qTab && VALID_TABS.has(qTab)) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('tab');
+      return {
+        tab: qTab,
+        sub: (params.get('sub') || '').trim(),
+        arg: (params.get('ruid') || params.get('id') || '').trim(),
+        params,
+        fromSearch: true,
+        hasExplicitRoute: true,
+      };
+    }
+
+    return {
+      tab: 'leaderboard',
+      sub: '',
+      arg: '',
+      params: new URLSearchParams(),
+      fromSearch: false,
+      hasExplicitRoute: false,
+    };
+  }
+
+  function syncRouteHash(hashStr, opts = {}) {
+    if (applyingRoute && !opts.force) return;
+    if (!window.location) return;
+    const normalized = hashStr ? (hashStr.startsWith('#') ? hashStr : '#' + hashStr) : '#leaderboard';
+    const curSearch = window.location.search || '';
+    const needStripTab = Boolean(opts.stripTabQuery && /[?&]tab=/.test(curSearch));
+    if (window.location.hash === normalized && !needStripTab) {
+      lastSyncedHash = normalized;
+      return;
+    }
+    lastSyncedHash = normalized;
+    try {
+      let nextSearch = curSearch;
+      if (needStripTab) {
+        const sp = new URLSearchParams(curSearch.replace(/^\?/, ''));
+        sp.delete('tab');
+        const rest = sp.toString();
+        nextSearch = rest ? '?' + rest : '';
+      }
+      const basePath = (window.location.pathname || '') + nextSearch;
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', basePath + normalized);
+      } else {
+        window.location.hash = normalized;
+      }
+    } catch (_) {
+      try { window.location.hash = normalized; } catch (__) {}
+    }
+  }
+
+  function syncCurrentTabHash(opts = {}) {
+    if (state.detailModal && state.detailModal.type === 'streamer') {
+      syncRouteHash(`#leaderboard/${encodeURIComponent(state.detailModal.key)}`, opts);
+      return;
+    }
+    if (state.detailModal && state.detailModal.type === 'user') {
+      syncRouteHash(`#users/${state.detailModal.key}`, opts);
+      return;
+    }
+    if (state.currentTab === 'fans' && window.VRFans && typeof window.VRFans.getCurrentHash === 'function') {
+      syncRouteHash(window.VRFans.getCurrentHash(), opts);
+      return;
+    }
+    syncRouteHash(`#${state.currentTab || 'leaderboard'}`, opts);
+  }
+
+  function flashCopyFeedback(btn) {
+    if (!btn) return;
+    if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
+    btn.textContent = '✅ 已复制';
+    if (btn._copyTimer) clearTimeout(btn._copyTimer);
+    btn._copyTimer = setTimeout(() => {
+      btn.textContent = btn.dataset.origLabel || '🔗 分享链接';
+      btn._copyTimer = null;
+    }, 1800);
+  }
+
+  async function copyShareUrl(btn) {
+    syncCurrentTabHash({ force: true });
+    const url = (window.location && window.location.href) || '';
+    if (!url) return false;
+    let ok = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(url);
+        ok = true;
+      }
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok && document.body && typeof document.execCommand === 'function') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (_) {
+        ok = false;
+      }
+    }
+    flashCopyFeedback(btn);
+    return ok;
+  }
+
+  async function applyRouteFromLocation(opts = {}) {
+    if (!state.DATA) return;
+    const route = parseRouteFromLocation();
+    if (!route.hasExplicitRoute && opts.isInitial) {
+      return;
+    }
+
+    applyingRoute = true;
+    try {
+      const targetTab = route.tab;
+      const isDetailRoute = (targetTab === 'leaderboard' && route.sub) || (targetTab === 'users' && route.sub);
+      if (!isDetailRoute && state.detailModal) {
+        closeDetailModal({ skipHashSync: true });
+      }
+
+      if (targetTab === 'fans') {
+        switchTab('fans', { fromRoute: true, skipFansRender: true });
+        if (window.VRFans && typeof window.VRFans.applyRoute === 'function') {
+          await window.VRFans.applyRoute(route.sub, route.arg, route.params, { stripTabQuery: route.fromSearch });
+        } else if (window.VRFans) {
+          await window.VRFans.render();
+        }
+        applyingRoute = false;
+        syncCurrentTabHash({ force: true, stripTabQuery: route.fromSearch });
+        return;
+      }
+
+      switchTab(targetTab, { fromRoute: true });
+
+      if (targetTab === 'leaderboard' && route.sub) {
+        const q = route.sub.trim();
+        const rows = computeDynamicRows();
+        const found = rows.find(r => r.id === q)
+          || rows.find(r => r.id.toLowerCase() === q.toLowerCase() || (r.en && r.en.toLowerCase() === q.toLowerCase()));
+        if (found) {
+          state.selectedId = found.id;
+          renderLeaderboard();
+          openStreamerDetailModal(found, { pushHistory: false, skipHashSync: true });
+        }
+      } else if (targetTab === 'users' && route.sub) {
+        const q = route.sub.trim();
+        await ensureAllUsersLoaded();
+        const users = computeDynamicUsers();
+        const numUid = Number(q);
+        const found = (!isNaN(numUid) && numUid > 0 ? users.find(u => Number(u.uid) === numUid) : null)
+          || users.find(u => u.name === q);
+        if (found) {
+          state.selectedUid = found.uid;
+          renderUsersLeaderboard();
+          openUserDetailModal(found, { pushHistory: false, skipHashSync: true });
+        }
+      }
+    } finally {
+      applyingRoute = false;
+    }
+    syncCurrentTabHash({ force: true, stripTabQuery: route.fromSearch });
+  }
+
   // ==================== UNIFIED BENTO DETAIL MODAL (ZERO DUAL SCROLLBARS) ====================
-  function closeDetailModal() {
+  function closeDetailModal(opts = {}) {
     const backdrop = document.getElementById('detail-modal-backdrop');
     if (backdrop && !backdrop.classList.contains('hidden')) {
       backdrop.classList.add('hidden');
@@ -403,6 +608,9 @@ window.VRApp = (function () {
     }
     state.detailModal = null;
     state.detailHistory = [];
+    if (!opts.skipHashSync) {
+      syncCurrentTabHash();
+    }
   }
 
   function refreshOpenDetailModal() {
@@ -454,7 +662,8 @@ window.VRApp = (function () {
   }
 
   // ==================== NAVIGATION & JUMPS ====================
-  function switchTab(target) {
+  function switchTab(target, opts = {}) {
+    if (!VALID_TABS.has(target)) target = 'leaderboard';
     state.currentTab = target;
     if (target !== 'fans') {
       const fTip = document.getElementById('fans-trend-tooltip');
@@ -473,7 +682,9 @@ window.VRApp = (function () {
         }
       }
     });
-    if (target === 'users') {
+    if (target === 'leaderboard') {
+      renderLeaderboard();
+    } else if (target === 'users') {
       renderUsersLeaderboard();
       ensureAllUsersLoaded();
     } else if (target === 'arena') {
@@ -492,7 +703,10 @@ window.VRApp = (function () {
       if (window.VRVisuals) window.VRVisuals.render();
     } else if (target === 'fans') {
       ensureStreamerAvatarsLoaded();
-      if (window.VRFans) window.VRFans.render();
+      if (!opts.skipFansRender && window.VRFans) window.VRFans.render();
+    }
+    if (!opts.fromRoute) {
+      syncCurrentTabHash();
     }
   }
 
@@ -1168,6 +1382,9 @@ window.VRApp = (function () {
     backdrop.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     bodyEl.scrollTop = prevScroll;
+    if (!opts.skipHashSync) {
+      syncRouteHash(`#leaderboard/${encodeURIComponent(r.id)}`);
+    }
   }
 
   // ==================== ACTIVE USERS LEADERBOARD (VR-UAI) ====================
@@ -1540,6 +1757,9 @@ window.VRApp = (function () {
     backdrop.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     bodyEl.scrollTop = prevScroll;
+    if (!opts.skipHashSync) {
+      syncRouteHash(`#users/${u.uid}`);
+    }
   }
 
   // ==================== HOT POSTS TAB (爆帖榜) ====================
@@ -1887,6 +2107,17 @@ window.VRApp = (function () {
 
     document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
 
+    const shareBtn = document.getElementById('share-link-btn');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', () => copyShareUrl(shareBtn));
+    }
+
+    window.addEventListener('hashchange', () => {
+      const curHash = (window.location && window.location.hash) || '';
+      if (curHash && curHash === lastSyncedHash) return;
+      applyRouteFromLocation();
+    });
+
     // Persistent Battle Pill
     document.getElementById('battle-pill-go').addEventListener('click', () => switchTab('battle'));
     document.getElementById('battle-pill-clear').addEventListener('click', () => {
@@ -2133,6 +2364,7 @@ window.VRApp = (function () {
       if (window.VRBattle) window.VRBattle.init();
       if (window.VRVisuals) window.VRVisuals.init();
       if (window.VRFans) window.VRFans.init();
+      await applyRouteFromLocation({ isInitial: true });
     } catch (err) {
       banner.style.color = 'var(--error)';
       banner.textContent = '数据文件 data.json 加载失败：' + err.message + '（请通过线上网址或本地静态服务器访问）';
@@ -2163,6 +2395,9 @@ window.VRApp = (function () {
     ensureAvatarsLoaded,
     ensureStreamerAvatarsLoaded,
     switchTab,
+    syncRouteHash,
+    copyShareUrl,
+    applyRouteFromLocation,
     jumpToUser,
     jumpToStreamer,
     openDetailModal: jumpToStreamer,

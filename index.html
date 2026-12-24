@@ -705,116 +705,493 @@
       -webkit-overflow-scrolling: touch;
       padding-bottom: 4px;
     }
+    .matrix-controls-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .matrix-picker-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .matrix-search-box {
+      min-width: 220px;
+      max-width: 420px;
+      flex: 1;
+    }
+    .matrix-hot-chips {
+      gap: 6px;
+      padding: 2px 0;
+    }
+    .matrix-hot-chip {
+      border-radius: 999px;
+      padding: 3px 10px 3px 4px;
+      font-size: 12px;
+      gap: 5px;
+    }
+    .matrix-hot-chip.active {
+      background: #0d9488;
+      border-color: #0d9488;
+      color: #ffffff;
+    }
+    [data-theme="dark"] .matrix-hot-chip.active {
+      background: #14b8a6;
+      border-color: #14b8a6;
+      color: #042f2e;
+      font-weight: 700;
+    }
+    .matrix-btn-teal {
+      background: #0d9488;
+      border-color: #0d9488;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .matrix-btn-teal:hover {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #ffffff;
+    }
+    [data-theme="dark"] .matrix-btn-teal {
+      background: #14b8a6;
+      border-color: #14b8a6;
+      color: #042f2e;
+    }
+    [data-theme="dark"] .matrix-btn-teal:hover {
+      background: #2dd4bf;
+      border-color: #2dd4bf;
+      color: #042f2e;
+    }
+    .fm-sort-btn.active,
+    .fm-win-btn.active {
+      background: #0d9488;
+      border-color: #0d9488;
+      color: #ffffff;
+    }
+    [data-theme="dark"] .fm-sort-btn.active,
+    [data-theme="dark"] .fm-win-btn.active {
+      background: #14b8a6;
+      border-color: #14b8a6;
+      color: #042f2e;
+      font-weight: 700;
+    }
+    .matrix-board-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 6px 26px rgba(15, 23, 42, 0.08);
+      min-width: 0;
+      max-width: 100%;
+    }
+    [data-theme="dark"] .matrix-board-card {
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.42);
+    }
+    .matrix-hero {
+      background: linear-gradient(135deg, #102630 0%, #193b47 58%, #1e4854 100%);
+      color: #ffffff;
+      padding: 24px 30px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .matrix-hero-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-width: 0;
+    }
+    .matrix-hero-avatar {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2.5px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .matrix-hero-avatar-mono {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .matrix-hero-eyebrow {
+      font-size: 12.5px;
+      color: #84cdd2;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+    .matrix-hero-title {
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.24;
+      color: #ffffff;
+      letter-spacing: -0.015em;
+      margin: 4px 0 0;
+    }
+    .matrix-hero-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .matrix-hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: rgba(236, 250, 252, 0.94);
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+      font-family: inherit;
+    }
+    .matrix-hero-pill:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: rgba(255, 255, 255, 0.38);
+    }
+    .matrix-hero-pill.static {
+      cursor: default;
+    }
+    .matrix-hero-pill:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .matrix-hero-right {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .matrix-hero-dates {
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.02em;
+    }
+    .matrix-hero-stats {
+      font-size: 13px;
+      color: rgba(206, 233, 238, 0.90);
+    }
+    .matrix-board-body {
+      padding: 22px 26px 26px;
+    }
+    .matrix-sec-hdr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .matrix-sec-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .matrix-sec-bar {
+      width: 4px;
+      height: 18px;
+      border-radius: 2px;
+      background: #0d9488;
+      flex-shrink: 0;
+    }
+    [data-theme="dark"] .matrix-sec-bar {
+      background: #14b8a6;
+    }
+    .matrix-sec-title {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--fg);
+      letter-spacing: -0.01em;
+    }
     .matrix-table {
       width: 100%;
-      min-width: 650px;
+      min-width: 720px;
       border-collapse: separate;
-      border-spacing: 5px;
+      border-spacing: 8px;
       table-layout: fixed;
     }
     .matrix-table thead tr { background: transparent; border-bottom: none; }
     .matrix-table tbody tr { border-bottom: none; cursor: default; }
     .matrix-table tbody tr:hover { background: transparent; }
     .matrix-table th {
-      padding: 6px 6px;
+      padding: 10px 8px;
       text-align: center;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--muted);
-      background: var(--bg);
-      border: 1px solid var(--border-soft);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fg);
+      background: #f1f5f9;
+      border: none;
       border-radius: 8px;
       white-space: nowrap;
     }
-    .matrix-table th:first-child { width: 110px; text-align: left; padding-left: 10px; }
-    .matrix-table th:last-child, .matrix-table td:last-child { padding-right: 6px; }
+    [data-theme="dark"] .matrix-table th {
+      background: #1e293b;
+      color: #e2e8f0;
+    }
+    .matrix-table th:first-child { width: 146px; text-align: center; padding-left: 8px; font-size: 12.5px; }
+    .matrix-table th:last-child, .matrix-table td:last-child { padding-right: 0; }
     .matrix-table td { padding: 0; vertical-align: stretch; white-space: normal; }
+    .matrix-lvl-dot {
+      display: inline-block;
+      width: 8.5px;
+      height: 8.5px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: middle;
+      flex-shrink: 0;
+    }
     .matrix-row-hdr {
-      padding: 8px 9px !important;
-      background: var(--bg);
-      border: 1px solid var(--border-soft);
+      padding: 10px 10px !important;
+      background: #f1f5f9;
+      border: none;
       border-radius: 8px;
       vertical-align: middle !important;
+      text-align: center;
+    }
+    [data-theme="dark"] .matrix-row-hdr {
+      background: #1e293b;
+    }
+    .matrix-row-lvl {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+    .matrix-row-cnt {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
     }
     .matrix-cell {
       width: 100%;
-      min-height: 92px;
-      padding: 7px 6px;
-      border-radius: 9px;
-      border: 1.5px solid var(--border-soft);
-      background: var(--bg);
+      min-height: 86px;
+      padding: 11px 10px;
+      border-radius: 10px;
+      border: 1.5px solid transparent;
+      background: #f6fbfa;
       color: var(--fg);
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
+      gap: 7px;
       text-align: center;
       transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
       font-family: inherit;
     }
+    [data-theme="dark"] .matrix-cell {
+      background: rgba(20, 184, 166, 0.06);
+    }
     .matrix-cell:hover {
       transform: translateY(-1px);
-      border-color: var(--primary);
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10);
+      border-color: #0d9488 !important;
+      box-shadow: 0 5px 14px rgba(13, 148, 136, 0.16);
     }
     .matrix-cell.active {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 2px var(--primary-soft), 0 4px 14px rgba(37, 99, 235, 0.22);
+      border-color: #0d9488 !important;
+      box-shadow: 0 0 0 2.5px rgba(13, 148, 136, 0.24), 0 6px 16px rgba(13, 148, 136, 0.20);
+    }
+    [data-theme="dark"] .matrix-cell:hover,
+    [data-theme="dark"] .matrix-cell.active {
+      border-color: #2dd4bf !important;
+      box-shadow: 0 0 0 2.5px rgba(45, 212, 191, 0.24), 0 6px 16px rgba(0, 0, 0, 0.35);
     }
     .matrix-cell-empty {
       cursor: default;
-      opacity: 0.45;
-      min-height: 92px;
+      opacity: 0.48;
+      min-height: 86px;
+      background: var(--bg);
+      border: 1px dashed var(--border-soft);
     }
-    .matrix-cell-empty:hover { transform: none; border-color: var(--border-soft); box-shadow: none; }
+    .matrix-cell-empty:hover { transform: none; border-color: var(--border-soft) !important; box-shadow: none; }
+    .matrix-cell-line1 {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      max-width: 100%;
+    }
     .matrix-cell-name {
-      font-size: 11.5px;
+      font-size: 13.5px;
       font-weight: 700;
       line-height: 1.2;
-      max-width: 100%;
+      color: var(--fg);
+      max-width: 108px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .matrix-cell-score {
-      font-size: 12px;
-      font-weight: 800;
-      line-height: 1.15;
+    .matrix-cell-line2 {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12.5px;
+      line-height: 1.2;
+      white-space: nowrap;
     }
-    .matrix-cell-sub {
-      font-size: 10.5px;
-      color: var(--muted);
-      line-height: 1.15;
+    .matrix-cell-muted {
+      color: #4b646c;
+      font-weight: 500;
+    }
+    [data-theme="dark"] .matrix-cell-muted {
+      color: #94a3b8;
+    }
+    .matrix-cell-val {
+      color: #0c5860;
+      font-weight: 800;
+      font-size: 13px;
+    }
+    .matrix-cell-val.subtle {
+      color: #4f6971;
+      font-weight: 700;
+    }
+    [data-theme="dark"] .matrix-cell-val {
+      color: #5eead4;
+    }
+    [data-theme="dark"] .matrix-cell-val.subtle {
+      color: #99f6e4;
+      opacity: 0.78;
     }
     .matrix-top5-panel {
-      padding: 12px 14px;
-      border-radius: 11px;
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 12px;
       background: var(--bg);
       border: 1px solid var(--border);
     }
     .matrix-top5-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 8px;
-      margin-top: 8px;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 9px;
+      margin-top: 10px;
     }
     .matrix-top5-item {
-      padding: 9px 10px;
-      border-radius: 9px;
+      padding: 10px 11px;
+      border-radius: 10px;
       background: var(--card);
       border: 1px solid var(--border-soft);
       cursor: pointer;
       transition: border-color 0.14s, background 0.14s, transform 0.12s;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 6px;
     }
     .matrix-top5-item:hover {
-      border-color: var(--primary);
-      background: var(--primary-soft);
+      border-color: #0d9488;
+      background: rgba(13, 148, 136, 0.08);
       transform: translateY(-1px);
+    }
+    [data-theme="dark"] .matrix-top5-item:hover {
+      border-color: #2dd4bf;
+      background: rgba(20, 184, 166, 0.12);
+    }
+    .matrix-formula-footer {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-soft);
+      color: var(--muted);
+    }
+    .matrix-formula-intro {
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+    .matrix-formula-eq {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 10px;
+      margin: 14px 0 10px;
+      color: var(--fg);
+      font-size: 13.5px;
+    }
+    .m-sigma-wrap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1;
+      margin: 0 2px;
+    }
+    .m-sigma {
+      font-size: 24px;
+      font-weight: 400;
+      line-height: 0.92;
+      font-family: Georgia, "Times New Roman", serif;
+    }
+    .m-sigma-sub {
+      font-size: 10.5px;
+      font-style: italic;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .m-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      line-height: 1.28;
+      margin: 0 2px;
+    }
+    .m-frac-num {
+      padding: 0 7px 3px;
+      border-bottom: 1.25px solid currentColor;
+      font-size: 12.5px;
+      text-align: center;
+    }
+    .m-frac-den {
+      padding: 3px 7px 0;
+      font-size: 12.5px;
+      text-align: center;
+    }
+    .matrix-formula-subeq {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 18px;
+      margin: 8px 0 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      font-size: 12.5px;
+      color: var(--fg);
+    }
+    .matrix-formula-note {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg);
+      opacity: 0.84;
+      line-height: 1.65;
     }
     .fans-empty-state {
       padding: 36px 18px;
@@ -1004,7 +1381,7 @@
       .header { padding-bottom: 12px; gap: 10px; }
       .header-actions { width: 100%; gap: 8px; }
       .header-tabs { width: 100%; }
-      .header-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 6px; }
+      .header-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px; }
       .header-tools .btn { padding: 6px 8px; }
       .kpi-grid { gap: 8px; }
       .kpi-grid > .card { padding: 10px; }
@@ -1030,9 +1407,18 @@
       .fans-graph-stage { height: 360px; }
       .fans-density-box { min-width: 100%; max-width: 100%; }
       .fans-graph-search-box { min-width: 100%; max-width: 100%; }
-      .matrix-table { min-width: 580px; border-spacing: 4px; }
-      .matrix-table th:first-child { width: 92px; padding-left: 6px; }
-      .matrix-cell, .matrix-cell-empty { min-height: 84px; padding: 5px 4px; }
+      .matrix-hero { padding: 16px 14px; gap: 12px; }
+      .matrix-hero-avatar, .matrix-hero-avatar-mono { width: 52px; height: 52px; font-size: 20px; }
+      .matrix-hero-title { font-size: 18px; }
+      .matrix-hero-right { width: 100%; align-items: flex-start; text-align: left; }
+      .matrix-hero-dates { font-size: 14.5px; }
+      .matrix-board-body { padding: 14px 12px 18px; }
+      .matrix-search-box { min-width: 100%; max-width: 100%; }
+      .matrix-table { min-width: 650px; border-spacing: 5px; }
+      .matrix-table th:first-child { width: 106px; padding-left: 6px; font-size: 11.5px; }
+      .matrix-cell, .matrix-cell-empty { min-height: 78px; padding: 8px 6px; gap: 5px; }
+      .matrix-cell-name { font-size: 12.5px; }
+      .matrix-cell-line2 { font-size: 11.5px; }
       .treemap-box { height: 320px; }
       .card-wall-grid { grid-template-columns: minmax(0, 1fr); }
       h1 { font-size: 17px; }
@@ -1066,6 +1452,7 @@
         <div class="header-tools">
           <a href="./vr_dhi_rankings.csv" download="vr_dhi_rankings.csv" class="btn">主播 CSV</a>
           <a href="./vr_uai_users.csv" download="vr_uai_users.csv" class="btn">吧友 CSV</a>
+          <button id="share-link-btn" class="btn" title="复制当前页面分享链接">🔗 分享链接</button>
           <button id="theme-toggle" class="btn" title="切换浅色/深色主题">切换主题</button>
         </div>
       </div>
@@ -1598,6 +1985,7 @@
             <div class="between">
               <div class="scroll-row">
                 <button data-fview="graph" class="btn btn-sm fans-sub-btn active">✨ 全景关系星图</button>
+                <button data-fview="matrix" class="btn btn-sm fans-sub-btn">🧩 分等级关联矩阵</button>
                 <button data-fview="trends" class="btn btn-sm fans-sub-btn">📊 粉丝团活跃榜与趋势</button>
                 <button data-fview="method" class="btn btn-sm fans-sub-btn">📐 关联算法说明</button>
               </div>
@@ -1675,7 +2063,56 @@
             </section>
           </div>
 
-          <!-- Sub-view 2: Streamer Fans Leaderboard & Daily Trends -->
+          <!-- Sub-view 2: Dedicated Full-Width 5x5 Editorial Medal Level Overlap Matrix Board -->
+          <div id="fans-view-matrix" class="hidden stack-md">
+            <!-- Top Controls Strip -->
+            <section class="card card-pad matrix-controls-card">
+              <div class="matrix-picker-row">
+                <div id="fans-matrix-nav-left" class="row" style="gap:6px;"></div>
+                <div class="combo-wrap matrix-search-box">
+                  <input id="fans-matrix-search" type="text" style="width:100%;" placeholder="🔍 搜索切换 108 位 VR 主播（姓名 / 英文名 / 粉丝牌 / 期数）..." autocomplete="off" />
+                  <div id="fans-matrix-combo" class="combo-list hidden"></div>
+                </div>
+                <div class="row" style="gap:6px;flex-shrink:0;">
+                  <button id="fans-matrix-prev-btn" class="btn btn-sm" title="切换至上一位主播">◀ 上一位</button>
+                  <button id="fans-matrix-next-btn" class="btn btn-sm" title="切换至下一位主播">下一位 ▶</button>
+                </div>
+              </div>
+
+              <!-- Quick-pick chips for Top 8 Hot Streamers -->
+              <div id="fans-matrix-hot-chips" class="scroll-row matrix-hot-chips"></div>
+
+              <!-- Window Selector + Metric Selector + High-Res PNG Export -->
+              <div class="between divider" style="padding-top:10px;">
+                <div class="row" style="gap:10px;">
+                  <div class="scroll-row">
+                    <span class="xs muted" style="white-space:nowrap;">窗口:</span>
+                    <button data-fmwin="7d" class="btn btn-sm fm-win-btn">7天</button>
+                    <button data-fmwin="30d" class="btn btn-sm fm-win-btn active">30天</button>
+                    <button data-fmwin="90d" class="btn btn-sm fm-win-btn">90天</button>
+                    <button data-fmwin="all" class="btn btn-sm fm-win-btn">全量</button>
+                  </div>
+                  <div class="scroll-row">
+                    <span class="xs muted" style="white-space:nowrap;">口径:</span>
+                    <button data-fmsort="lift" class="btn btn-sm fm-sort-btn active">贝叶斯平滑倍率 (推荐)</button>
+                    <button data-fmsort="delta_pp" class="btn btn-sm fm-sort-btn">高出基准百分点</button>
+                    <button data-fmsort="overlap" class="btn btn-sm fm-sort-btn">绝对重合人数</button>
+                  </div>
+                </div>
+                <div class="row" style="gap:6px;">
+                  <button id="fans-matrix-share-btn" class="btn btn-sm" title="复制当前主播矩阵直达链接">🔗 复制当前矩阵链接</button>
+                  <button id="fans-matrix-export-btn" class="btn btn-sm matrix-btn-teal">📤 导出高清表格长图 PNG</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Editorial Dark Slate-Teal Hero + 5x5 Mint-Teal Heatmap + Top-5 + Visual Formula Footer -->
+            <section id="fans-matrix-board" class="matrix-board-card">
+              <div class="status-banner">正在加载 5×5 勋章等级重合矩阵…</div>
+            </section>
+          </div>
+
+          <!-- Sub-view 3: Streamer Fans Leaderboard & Daily Trends -->
           <div id="fans-view-trends" class="hidden stack-md">
             <!-- Multi-Streamer Daily Trend Chart -->
             <section class="card card-pad stack-md">
@@ -1928,11 +2365,11 @@
     </div>
   </div>
 
-  <script src="./js/core.js?v=10" defer></script>
-  <script src="./js/arena.js?v=10" defer></script>
-  <script src="./js/battle.js?v=10" defer></script>
-  <script src="./js/visuals.js?v=10" defer></script>
-  <script src="./js/fans.js?v=10" defer></script>
-  <script src="./js/png.js?v=10" defer></script>
+  <script src="./js/core.js?v=11" defer></script>
+  <script src="./js/arena.js?v=11" defer></script>
+  <script src="./js/battle.js?v=11" defer></script>
+  <script src="./js/visuals.js?v=11" defer></script>
+  <script src="./js/fans.js?v=11" defer></script>
+  <script src="./js/png.js?v=11" defer></script>
 </body>
 </html>
