@@ -62,6 +62,7 @@ MATRIX_TOP_K = 5
 
 # Group palette aligned with js/visuals.js GEN_GROUPS
 GROUPS: list[dict[str, str]] = [
+    {"id": "29", "label": "29期", "color": "#db2777"},
     {"id": "28", "label": "28期", "color": "#0891b2"},
     {"id": "27", "label": "27期", "color": "#2563eb"},
     {"id": "24-26", "label": "24–26期", "color": "#059669"},
@@ -81,6 +82,8 @@ def map_group_id(gen: str, branch: str) -> str:
     m = re.match(r"^(\d+)", g)
     if m:
         num = int(m.group(1))
+        if num == 29:
+            return "29"
         if num == 28:
             return "28"
         if num == 27:

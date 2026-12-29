@@ -484,6 +484,7 @@ def seed_store_from_local_raw(raw_dir, roster, ext_roster, end_ts=None):
             "aid": int(t.get("author_id") or 0),
             "aname": t.get("author_name") or "",
             "alvl": int(t.get("author_level") or 0),
+            "ap": t.get("author_portrait") or "",
             "top": False,
         }
         max_ts = max(max_ts, m["ct"], m["lt"])
@@ -1238,7 +1239,9 @@ def compute_dashboard_outputs(store, roster, ext_roster, end_ts=None):
             gb = "VR Star"
         else:
             num = int(g.replace("期", ""))
-            if num == 28:
+            if num == 29:
+                gb = "29期 (2026年末)"
+            elif num == 28:
                 gb = "28期 (2026夏)"
             elif num == 27:
                 gb = "27期 (2026冬)"

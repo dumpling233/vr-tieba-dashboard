@@ -1,8 +1,9 @@
 // Visual Atlas: Obsidian-Style 2D Force-Directed Graph View + Squarified Treemap + Fan Camp Stacked Chart
 window.VRVisuals = (function () {
   const GEN_GROUPS = [
-    { key: '27', label: '27期', color: '#2563eb', match: r => r.gen === '27期' },
+    { key: '29', label: '29期', color: '#db2777', match: r => r.gen === '29期' },
     { key: '28', label: '28期', color: '#0891b2', match: r => r.gen === '28期' },
+    { key: '27', label: '27期', color: '#2563eb', match: r => r.gen === '27期' },
     { key: '20-23', label: '20–23期', color: '#7c3aed', match: r => { const n = parseInt(r.gen, 10); return n >= 20 && n <= 23; } },
     { key: '17-19', label: '17–19期', color: '#d97706', match: r => { const n = parseInt(r.gen, 10); return n >= 17 && n <= 19; } },
     { key: '24-26', label: '24–26期', color: '#059669', match: r => { const n = parseInt(r.gen, 10); return n >= 24 && n <= 26; } },

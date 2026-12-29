@@ -1,4 +1,4 @@
-"""Async Bilibili live fans-medal collector for VirtuaReal (108 members).
+"""Async Bilibili live fans-medal collector for VirtuaReal (112 members).
 
 Fetches:
 - Streamer metadata via `https://api.live.bilibili.com/live_user/v1/Master/info?uid={ruid}`
@@ -64,6 +64,7 @@ RETRY_PASS_COOLDOWN_S = 15.0
 RATE_LIMIT_RETRY_PASS_COOLDOWN_S = 45.0
 
 GROUP_META = [
+    {"id": "29", "label": "29期", "color": "#db2777"},
     {"id": "28", "label": "28期", "color": "#0891b2"},
     {"id": "27", "label": "27期", "color": "#2563eb"},
     {"id": "24-26", "label": "24–26期", "color": "#059669"},
@@ -119,6 +120,8 @@ def map_group_id(gen: str, branch: str) -> str:
     m = re.match(r"^(\d+)", g)
     if m:
         num = int(m.group(1))
+        if num == 29:
+            return "29"
         if num == 28:
             return "28"
         if num == 27:
@@ -135,7 +138,7 @@ def map_group_id(gen: str, branch: str) -> str:
 
 
 def load_vr_streamers() -> list[dict[str, Any]]:
-    """Build the ordered 108-member VirtuaReal streamer list from `vr_lexicon.py`."""
+    """Build the ordered 112-member VirtuaReal streamer list from `vr_lexicon.py`."""
     streamers: list[dict[str, Any]] = []
     seen_ruids: set[int] = set()
     for entry in VR_ROSTER:

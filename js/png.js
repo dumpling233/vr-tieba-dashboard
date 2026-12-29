@@ -953,7 +953,7 @@ window.VRPng = (function () {
       : (streamerMeta && streamerMeta.cross_ratio != null ? Number(streamerMeta.cross_ratio) : null);
     const streamerCount = (extraMeta && Number(extraMeta.streamer_count))
       || (manifest && manifest.streamers && manifest.streamers.length)
-      || 108;
+      || 112;
     const rawRange = (extraMeta && Array.isArray(extraMeta.date_range) && extraMeta.date_range.length === 2)
       ? extraMeta.date_range
       : [latestDate, latestDate];

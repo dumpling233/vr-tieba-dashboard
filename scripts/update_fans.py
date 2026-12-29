@@ -54,7 +54,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--max-streamers",
         type=int,
         default=0,
-        help="Limit number of streamers to crawl (0 = all 108 VR streamers)",
+        help="Limit number of streamers to crawl (0 = all 112 VR streamers)",
     )
     parser.add_argument(
         "--recompute-only",

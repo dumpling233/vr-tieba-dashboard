@@ -1028,7 +1028,11 @@ window.VRApp = (function () {
     }
     const g27 = D.generation_summary['27期 (2026冬)'];
     const g28 = D.generation_summary['28期 (2026夏)'];
-    if (g27 && g28) {
+    const g29 = D.generation_summary['29期 (2026年末)'];
+    if (g27 && g28 && g29) {
+      document.getElementById('gen-subtitle').textContent =
+        `27 期（${g27.op_share}%）、28 期（${g28.op_share}%）与 29 期（${g29.op_share}%）共 12 名 2026 新人合计占据全吧 ${(g27.op_share + g28.op_share + g29.op_share).toFixed(1)}% 主题帖`;
+    } else if (g27 && g28) {
       document.getElementById('gen-subtitle').textContent =
         `27 期（${g27.op_share}%）与 28 期（${g28.op_share}%）共 8 名 2026 新人合计占据全吧 ${(g27.op_share + g28.op_share).toFixed(1)}% 主题帖`;
     }
@@ -1056,8 +1060,9 @@ window.VRApp = (function () {
 
   function matchesFilter(r) {
     if (state.activeFilter === 'active' && r.st !== '现役') return false;
-    if (state.activeFilter === '27' && r.gen !== '27期') return false;
+    if (state.activeFilter === '29' && r.gen !== '29期') return false;
     if (state.activeFilter === '28' && r.gen !== '28期') return false;
+    if (state.activeFilter === '27' && r.gen !== '27期') return false;
     if (state.activeFilter === 'mid') {
       const n = parseInt(r.gen, 10);
       if (isNaN(n) || n < 17 || n > 26) return false;
@@ -2278,6 +2283,11 @@ window.VRApp = (function () {
     document.getElementById('trend-preset-top5').addEventListener('click', () => {
       if (!state.DATA) return;
       state.trendSelected = state.DATA.rankings.slice(0, 5).map(r => r.id);
+      renderTrendsTab();
+    });
+    const p29 = document.getElementById('trend-preset-297');
+    if (p29) p29.addEventListener('click', () => {
+      state.trendSelected = ['池野原', '白石真', '凛凛奈', '灯久'];
       renderTrendsTab();
     });
     document.getElementById('trend-preset-287').addEventListener('click', () => {

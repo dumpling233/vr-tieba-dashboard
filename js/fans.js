@@ -15,8 +15,9 @@ window.VRFans = (function () {
   const BIN_SHORT = ['1-10', '11-20', '21-30', '31-40', '41+'];
   const BIN_COLORS = ['#64748b', '#0891b2', '#2563eb', '#7c3aed', '#d97706'];
   const DEFAULT_GROUP_COLORS = {
-    '27': '#2563eb',
+    '29': '#db2777',
     '28': '#0891b2',
+    '27': '#2563eb',
     '24-26': '#059669',
     '20-23': '#7c3aed',
     '17-19': '#d97706',
@@ -1587,7 +1588,7 @@ window.VRFans = (function () {
     const crossUsers = gNode ? (Number(gNode.cross_users) || 0) : null;
     const crossRatio = gNode ? (Number(gNode.cross_ratio) || 0) : null;
     const actualDays = (data && data.actual_days) || gMeta.actual_days || (manifest && manifest.actual_days) || 1;
-    const streamerCount = gMeta.streamer_count || (manifest && manifest.streamers && manifest.streamers.length) || 108;
+    const streamerCount = gMeta.streamer_count || (manifest && manifest.streamers && manifest.streamers.length) || 112;
     const latest = (manifest && manifest.latest_date) || '';
     const dateRange = (Array.isArray(gMeta.date_range) && gMeta.date_range.length === 2)
       ? gMeta.date_range
@@ -2672,10 +2673,12 @@ window.VRFans = (function () {
       }
     };
     const pTop6 = document.getElementById('fans-trend-preset-top6');
+    const p29 = document.getElementById('fans-trend-preset-29');
     const p27 = document.getElementById('fans-trend-preset-27');
     const p28 = document.getElementById('fans-trend-preset-28');
     const pGuard = document.getElementById('fans-trend-preset-guard');
     if (pTop6) pTop6.addEventListener('click', () => pickByPreset(arr => [...arr].sort((a, b) => b.lastLit - a.lastLit)));
+    if (p29) p29.addEventListener('click', () => pickByPreset(arr => arr.filter(x => x.group === '29' || x.gen === '29期').sort((a, b) => b.lastLit - a.lastLit)));
     if (p27) p27.addEventListener('click', () => pickByPreset(arr => arr.filter(x => x.group === '27' || x.gen === '27期').sort((a, b) => b.lastLit - a.lastLit)));
     if (p28) p28.addEventListener('click', () => pickByPreset(arr => arr.filter(x => x.group === '28' || x.gen === '28期').sort((a, b) => b.lastLit - a.lastLit)));
     if (pGuard) pGuard.addEventListener('click', () => pickByPreset(arr => [...arr].sort((a, b) => b.lastGuard - a.lastGuard)));

@@ -1,38 +1,90 @@
 import re
 
-# Refined VirtuaReal complete roster (VRP Gen 1-28, VR Link, VR Star)
-# Precision-audited across 5,280 threads and 102,678 replies/sub-comments in vr信吧 (2026-11-22 ~ 2026-12-22).
+# Refined VirtuaReal complete roster (VRP Gen 1-29, VR Link, VR Star)
+# Precision-audited across 5,693 threads and 105,909 posts/replies/sub-comments in vr信吧 (2026-11-29 ~ 2026-12-29).
 
 def _word(w):
     return rf"(?<![a-zA-Z0-9]){re.escape(w)}(?![a-zA-Z0-9])"
 
 VR_ROSTER = [
+    # ==================== 29期 (2026.12) ====================
+    {
+        "id": "白石真", "en": "Makoto", "branch": "VRP", "gen": "29期", "status": "现役",
+        "patterns": [
+            (r"白石真|白石(?!麻衣)|齐白石|白素真|李石真|乐邦真士|吉他妹|吉他姐|真姐(?!妹)", "direct"),
+            (r"(?<!老祖)(?<!弥弥)(?<![认清逼])真真(?!正正|切切|假假|实实|诚诚|的)", "direct"),
+            (r"(?<!东)京爷(?!v我|顶级)|(?<!东)京✌", "direct"),
+            (_word("makoto"), "direct"),
+            (r"まこと", "direct"),
+            (_word("bsz"), "direct"),
+            (r"真的耶|真的野|真的爷|真的✌", "fan"),
+        ],
+    },
+    {
+        "id": "凛凛奈", "en": "Nana", "branch": "VRP", "gen": "29期", "status": "现役",
+        "patterns": [
+            (r"凛凛奈|凛奈|00奈|凛凛鲨", "direct"),
+            (r"(?<![a-zA-Z0-9])(?:009|00nn|00nana(?:na)?|lln)(?![a-zA-Z0-9])", "direct"),
+            # Bare "nana" collides with the anime NANA watched by Hazel in Dec 2026; match unambiguous member forms for now
+            (r"nana酱|力挺nana|退了nana|同期的nana|nana(?:不知道|不打)", "direct"),
+            (r"(?<!头像是)(?<!我的好)粉毛(?!恶魔|兔子|老鼠|偷电|呆呆兽|角色|她妈|绿毛|红毛|黄毛|橱窗)", "direct"),
+            (r"(?<!变成)(?<!三个)(?<!277)(?<![用有是深浅淡粉红白黑])粉色(?!软件|平台|app|头发|发色|皮肤|衣服|裙子|胡子|方块|兔耳|哥特|pocky|小蛋糕|电竞|背景|头像|按钮|字|名字|瞳|眼|外套|裤子|鞋|的|系|丝|带|花|裙|帽|包|墙|床|手机|纸|屏|277)", "direct"),
+            (r"小粉(?!螈|原|丝|红|嫩|色)", "direct"),
+            (r"补叮熊|布丁熊", "fan"),
+        ],
+    },
+    {
+        "id": "灯久", "en": "Tokyu", "branch": "VRP", "gen": "29期", "status": "现役",
+        "patterns": [
+            (r"灯久|灯九|灯皇|老灯|丁真久|东京灯", "direct"),
+            (r"(?<!新来的)小灯(?!牌|泡|笼|箱|柱|串|饰|丝|光)", "direct"),
+            (r"羊姐(?!烂梗)", "direct"),
+            (r"小羊(?!皮肤|肉|羔|驼|排|腿|群|奶|毛|角)", "direct"),
+            (_word("tokyu"), "direct"),
+            # 粉丝团名暂为默认「粉丝团」，待官宣定名后补充 fan 规则
+        ],
+    },
+    {
+        "id": "池野原", "en": "Hara", "branch": "VRP", "gen": "29期", "status": "现役",
+        "patterns": [
+            (r"池野原|池原野|池野源|池野|野原|蓝忍|东北雨姐", "direct"),
+            (r"(?<!香)蓝毛", "direct"),
+            (r"小蓝(?!鸟|书|鲸|车|瓶)", "direct"),
+            (r"(?<!爽摸)(?<!爽摸完)(?<!白色绿色)(?<!细节)(?<![深浅淡天海蔚靛墨宝湖灰粉紫红绿黄黑白])蓝色(?!妈妈|女人|蝴蝶|🦋|头发|发色|皮肤|衣服|裙子|袜|背景|头像|按钮|字体|字|瞳|眼|渐变|的|块|线|点|光|海|天|火|血|雨|伞|围巾|外套|裤子|鞋|猫|狗|框|标|灯|卡|牌|星原|妖姬|药丸|生死恋|多瑙河|绿色|yzm)", "direct"),
+            (_word("hara"), "direct"),
+            (_word("cyy"), "direct"),
+            (r"小原朵|原朵", "fan"),
+        ],
+    },
+
     # ==================== 28期 (2026.08) ====================
     {
         "id": "小松绿", "en": "Viridis", "branch": "VRP", "gen": "28期", "status": "现役",
         "patterns": [
-            (r"小松绿|松绿|绿神|绿绿|小孙女|绿考子|绿孝子|绿弟", "direct"),
-            (r"(?<!小)小绿(?!书|豆|茶|植|帽|帽子|人|瓶|伞|箭)", "direct"),
+            (r"小松绿|松绿|绿神|绿绿|绿区|小孙女|绿考子|绿孝子|绿弟", "direct"),
+            (r"(?<!小)小绿(?!书|豆|茶|植|帽|帽子|人|瓶|伞|箭|泥)", "direct"),
             (r"绿色(?!地狱|大蛋|环保|健康|通道|背景|头发|发色|皮肤|衣服|裙子|瞳|眼|按钮|图标|头像|头像框|字|标|灯|块|线|条|的|死库水|羽绒服|外套|短袖|衬衫|裤子|鞋)", "direct"),
             (_word("xsl"), "direct"),
             (_word("viridis"), "direct"),
-            (r"叶绿素|葉绿素", "fan"),
+            (_word("cydl"), "direct"),
+            (r"叶绿素|葉绿素|枼绿素", "fan"),
             (_word("yls"), "fan"),
         ],
     },
     {
         "id": "枝堇", "en": "Sumire", "branch": "VRP", "gen": "28期", "status": "现役",
         "patterns": [
-            (r"枝堇|枝大姐|大堇|小枝|小堇|堇考子|堇孝子|堇8|堇吧", "direct"),
+            (r"枝堇|枝堇宝|枝大姐|大堇|小枝|小堇|堇姐|堇神|紫神|紫区|纸巾|🧻|🐗|堇考子|堇孝子|堇8|堇吧", "direct"),
             (r"紫色(?!小猪|系小猪|猪|🐗|字|头发|发色|皮肤|衣服|裙子|瞳|眼|背景|头像|按钮|品质|装备|卡片|的)", "direct"),
             (_word("sumire"), "direct"),
+            (r"小粉螈|小粉原", "fan"),
             (_word("xfy"), "fan"),
         ],
     },
     {
         "id": "灯羽啾", "en": "Chu2u", "branch": "VRP", "gen": "28期", "status": "现役",
         "patterns": [
-            (r"灯羽啾|羽啾|宇宙楚平方|楚平方|啾啾|啾宝|啾考子", "direct"),
+            (r"灯羽啾|羽啾啾|羽啾|宇宙楚平方|楚平方|啾啾|啾宝|小啾|大白区|白区|啾考子", "direct"),
             (r"白色(?!相簿|相薄|头发|发色|皮肤|衣服|裙子|袜子|丝袜|死库水|羽绒服|短袖|衬衫|裤子|外套|毛衣|连衣裙|长裙|短裙|领带|蝴蝶结|鞋|手套|帽子|口罩|花|光|雾|云|雪|墙|床|桌|车|盒子|袋子|手机|背景|字体|字|球|猫|狗|的|纸|板|屏)", "direct"),
             (_word("chu2u"), "direct"),
             (_word("chuchu"), "direct"),
@@ -43,13 +95,13 @@ VR_ROSTER = [
     {
         "id": "四时小路", "en": "Yotsuji Komichi", "branch": "VRP", "gen": "28期", "status": "暂停活动",
         "patterns": [
-            (r"四时小路|四小时路|路神|路考子|路孝子|黑考子", "direct"),
-            (r"(?<![一条走抄大小])小路(?!上|边|口|径|子|线|车|人)", "direct"),
+            (r"四时小路|四小时路|路神|路姐|路考子|路孝子|黑考子", "direct"),
+            (r"(?<![一条走抄大小])小路(?!上|边|口|径|子|线|车|人|灯)", "direct"),
             (r"黑色(?!音符|幽默|衣服|头发|发色|丝袜|背景|字体|头像|卡片|外套|裙子|裤子|鞋|猫|狗|长发|短发|大衣|羽绒服|毛衣|手套|帽子|的|死库水|长袜|短袜|瞳|眼|框|字|线|块|点)", "direct"),
             (_word("4016"), "direct"),
             (_word("komichi"), "direct"),
             (_word("yotsuji"), "direct"),
-            (r"小路泥", "fan"),
+            (r"小路泥|小绿泥", "fan"),
             (_word("xln"), "fan"),
         ],
     },
@@ -58,20 +110,25 @@ VR_ROSTER = [
     {
         "id": "灰泽满", "en": "Hazel", "branch": "VRP", "gen": "27期", "status": "现役",
         "patterns": [
-            (r"灰泽满|泽满|小满|满神|满区|灰老先生|满考子|满孝子|满爸|满妈|钻姐|小灰灰", "direct"),
+            (r"灰泽满|泽满|小满|满神|满圣|满姐|满弟|满宝|满区|灰老先生|满考子|满孝子|满爸|满妈|钻姐|小灰灰", "direct"),
+            (r"(?<!自称是)(?<!自称)(?<!小)灰灰(?!的)", "direct"),
+            (r"(?<![深浅淡银黑白红蓝绿黄紫粉])灰色(?!头发|发色|皮肤|衣服|裙子|背景|头像|按钮|的|瞳|眼|外套|裤子|鞋|猫|狗|字|框|线|块|点|调|地带|产业|收入|空间|驼背|蟑螂)", "direct"),
             (r"(?<![货意气心获点恶信力福绪忆量情诚干元收槽自活幸回能爱])满满(?!当当|的|地|一|都是|全是)", "direct"),
             (_word("hzm"), "direct"),
             (_word("hazel"), "direct"),
             (r"绿冻", "fan"),
+            (_word("ld"), "fan"),
         ],
     },
     {
         "id": "十六萤", "en": "Izayoi", "branch": "VRP", "gen": "27期", "status": "现役",
         "patterns": [
-            (r"十六萤|十六姨|小浣熊|浣熊|浣考子|浣孝子", "direct"),
+            (r"十六萤|十六姨|小浣熊|浣熊|浣考子|浣孝子|完考子", "direct"),
             (_word("161"), "direct"),
+            (_word("16e"), "direct"),
             (_word("ee"), "direct"),
             (_word("izayoi"), "direct"),
+            (r"照夜萤", "fan"),
             (_word("7419"), "fan"),
             (_word("zyy"), "fan"),
         ],
@@ -79,17 +136,21 @@ VR_ROSTER = [
     {
         "id": "克罗雅", "en": "Kloa", "branch": "VRP", "gen": "27期", "status": "现役",
         "patterns": [
-            (r"克罗雅|鸭肾|雅神|雅小妹|雅考子|雅孝子", "direct"),
+            (r"克罗雅|鸭肾|鸭神|雅神|雅小妹|小雅(?!阁|间|集)|雅考子|雅孝子", "direct"),
             (_word("kly"), "direct"),
             (_word("kloa"), "direct"),
+            (r"雅团子", "fan"),
+            (_word("ytz"), "fan"),
         ],
     },
     {
         "id": "莉蔻", "en": "Liko", "branch": "VRP", "gen": "27期", "status": "现役",
         "patterns": [
-            (r"莉蔻|蔻小妹|蔻宝|虾姐|力扣", "direct"),
+            (r"莉蔻|蔻小妹|蔻宝|虾姐|力扣|兔头|兔姐", "direct"),
             (_word("liko"), "direct"),
             (_word("likoliko"), "direct"),
+            (r"蔻萝特", "fan"),
+            (_word("hlb"), "fan"),
         ],
     },
 
@@ -97,20 +158,24 @@ VR_ROSTER = [
     {
         "id": "犬绒", "en": "Mofu", "branch": "VRP", "gen": "26期", "status": "现役",
         "patterns": [
-            (r"犬绒|犬戎|绒姐|小绒|蒜蓉蘑菇|大莱狗|绒考子", "direct"),
+            (r"犬绒|犬戎|绒姐|绒绒姐|溶解|小绒|蒜蓉蘑菇|大莱狗|绒考子", "direct"),
             (_word("qrmf"), "direct"),
             (_word("mofu"), "direct"),
             (r"(?<![a-zA-Z0-9])qr(?![a-zA-Z0-9]|码)", "direct"),
+            (r"绒绒民|沙包民", "fan"),
+            (_word("rrm"), "fan"),
         ],
     },
     {
         "id": "柚雨", "en": "Kioi", "branch": "VRP", "gen": "26期", "status": "现役",
         "patterns": [
-            (r"柚雨|柚小mei", "direct"),
+            (r"柚雨|柚小mei|柚姐|老柚|大鱿条|大柚条", "direct"),
             (r"(?<![炒烤板吃炸煮干])鱿鱼(?!须|丝|圈|游戏|干|饭)", "direct"),
             (_word("kioi"), "direct"),
             (_word("oioi"), "direct"),
             (_word("k101"), "direct"),
+            (r"雨烛灵", "fan"),
+            (_word("yzl"), "fan"),
         ],
     },
     {
@@ -119,7 +184,8 @@ VR_ROSTER = [
             (r"(?<![不可才技功还只怎没啥都])能能(?!不|够|力|量|否|干|行|打|看|说|做|玩|吃|买|上|去|来|给|帮|让|把|被|在|是|有|用|撑|顶|扛)", "direct"),
             (r"能能弄你|能能诺丽", "direct"),
             (_word("nori"), "direct"),
-            (r"能量球", "fan"),
+            (r"能量球|能亮球", "fan"),
+            (_word("nlq"), "fan"),
         ],
     },
 
@@ -127,9 +193,11 @@ VR_ROSTER = [
     {
         "id": "三理", "en": "Mitsuri", "branch": "VRP", "gen": "25期", "status": "现役",
         "patterns": [
-            (r"三理|理小妹|理圣|蜜籽粒|三理理|今日无理|理考子", "direct"),
+            (r"三理|理小妹|李晓梅|理圣|理理理|理宝|蜜籽粒|三理理|今日无理|紫色小猪|理考子", "direct"),
             (_word("mitsuri"), "direct"),
             (_word("mit3uri"), "direct"),
+            (r"理电池", "fan"),
+            (_word("ldc"), "fan"),
         ],
     },
     {
@@ -137,6 +205,7 @@ VR_ROSTER = [
         "patterns": [
             (r"命依|酶区|命宝|(?<![送吃买切块个])小蛋糕(?!店|房)", "direct"),
             (_word("mei"), "direct"),
+            (r"契命者", "fan"),
         ],
     },
     {
@@ -146,6 +215,7 @@ VR_ROSTER = [
             (r"小毛(?!线|病|驴|孩|衣|巾|球|笔|毯|绒)", "direct"),
             (r"大毛(?!衣|巾|病|线|毯|熊)", "direct"),
             (r"沐卫星", "fan"),
+            (_word("mvx"), "fan"),
         ],
     },
     {
@@ -153,6 +223,7 @@ VR_ROSTER = [
         "patterns": [
             (r"妮慕|妮圣", "direct"),
             (_word("nimue"), "direct"),
+            (r"慕斯羔", "fan"),
         ],
     },
 
@@ -160,7 +231,8 @@ VR_ROSTER = [
     {
         "id": "泽音", "en": "Melody", "branch": "VRP", "gen": "24期", "status": "现役",
         "patterns": [
-            (r"泽音", "direct"),
+            (r"泽音|音姐", "direct"),
+            (r"音悦生", "fan"),
         ],
     },
 
@@ -168,7 +240,7 @@ VR_ROSTER = [
     {
         "id": "花礼", "en": "Harei", "branch": "VRP", "gen": "23期", "status": "现役",
         "patterns": [
-            (r"花礼|鼠姐|🐭姐|恨鼠|大黑鼠|小礼(?!物|品|盒|包|服)|鼠考子|鼠孝子", "direct"),
+            (r"花礼|花礼哈雷|鼠姐|🐭姐|鼠神|鼠圣|恨鼠|大黑鼠|小礼(?!物|品|盒|包|服)|鼠考子|鼠孝子", "direct"),
             (_word("harei"), "direct"),
             (r"小礼猫|小礼帽", "fan"),
             (_word("xlm"), "fan"),
@@ -203,18 +275,21 @@ VR_ROSTER = [
     {
         "id": "米汀", "en": "Nagisa", "branch": "VRP", "gen": "21期", "status": "现役",
         "patterns": [
-            (r"米汀", "direct"),
+            (r"米汀|米神", "direct"),
             (r"(?<![爆小大纳厘毫微千百十])米米(?!的)", "direct"),
             (_word("nagisa"), "direct"),
-            (r"大米派", "fan"),
+            (r"大米派|旁汀生", "fan"),
+            (_word("pts"), "fan"),
         ],
     },
     {
         "id": "帕可", "en": "Pako", "branch": "VRP", "gen": "21期", "status": "现役",
         "patterns": [
-            (r"帕可|小帕|帕笑话|略帕", "direct"),
+            (r"帕可|小帕|牢帕|帕姐|帕笑话|略帕", "direct"),
             (_word("pkpk"), "direct"),
             (_word("pako"), "direct"),
+            (r"托帕石", "fan"),
+            (_word("tps"), "fan"),
         ],
     },
     {
@@ -222,6 +297,8 @@ VR_ROSTER = [
         "patterns": [
             (r"雪烛", "direct"),
             (_word("yukisyo"), "direct"),
+            (r"烛烛虎", "fan"),
+            (_word("zzh"), "fan"),
         ],
     },
     {
@@ -236,9 +313,9 @@ VR_ROSTER = [
     {
         "id": "兔川弥月", "en": "Mizuki", "branch": "VRP", "gen": "20期", "status": "现役",
         "patterns": [
-            (r"兔川弥月|弥月|老弥|小弥|弥妈|弥神|弥考|弥孝子|弥弥", "direct"),
+            (r"兔川弥月|弥月|老弥|小弥|弥妈|弥神|弥区|弥大手|弥考|弥孝子|弥弥", "direct"),
             (_word("mizuki"), "direct"),
-            (r"小博兔", "fan"),
+            (r"小?博兔", "fan"),
             (_word("xbt"), "fan"),
         ],
     },
@@ -267,11 +344,13 @@ VR_ROSTER = [
     {
         "id": "雨纪", "en": "Ameki", "branch": "VRP", "gen": "19期", "status": "现役",
         "patterns": [
-            (r"雨纪|杨佳敏|雨宝|雨考子|雨孝子|雨国|恨雨|小福蝶|🦋☔", "direct"),
+            (r"雨纪|杨佳敏|雨宝|(?<!东北)雨姐|香蓝毛|雨考子|雨孝子|雨国|恨雨|小福蝶|🦋☔", "direct"),
             (r"(?<![下场阵毛暴])小雨(?!点|滴|天|伞|衣)", "direct"),
             (r"好女孩儿?", "direct"),
             (_word("yjm"), "direct"),
             (_word("ameki"), "direct"),
+            (r"雨花糖", "fan"),
+            (_word("yht"), "fan"),
         ],
     },
     {
@@ -285,9 +364,10 @@ VR_ROSTER = [
     {
         "id": "未知夜", "en": "Michiya", "branch": "VRP", "gen": "19期", "status": "现役",
         "patterns": [
-            (r"未知夜|米奇鸭|椰汁女王", "direct"),
+            (r"未知夜|夜姐|米奇鸭|椰汁女王", "direct"),
             (_word("mcy"), "direct"),
             (_word("michiya"), "direct"),
+            (r"烛台人", "fan"),
         ],
     },
     {
@@ -299,7 +379,7 @@ VR_ROSTER = [
     {
         "id": "栞栞", "en": "Shiori", "branch": "VRP", "gen": "18期", "status": "现役",
         "patterns": [
-            (r"栞栞|小栞|栞神|小海獭|小孩獭|小孩儿|西柚里", "direct"),
+            (r"栞栞|小栞|栞神|栞姐|小?海獭|小孩獭|小孩儿|西柚里", "direct"),
             (_word("shiori"), "direct"),
             (r"獭獭栞|獭獭", "fan"),
             (r"(?<![不要别反a-zA-Z0-9])ttk(?![a-zA-Z0-9])", "fan"),
@@ -318,7 +398,7 @@ VR_ROSTER = [
     {
         "id": "岁己", "en": "Sui", "branch": "VRP", "gen": "17期", "status": "现役",
         "patterns": [
-            (r"岁己|岁已|小岁|岁岁|岁神|岁宝|岁酱|岁姨|饼干岁", "direct"),
+            (r"岁己|岁已|岁几|小岁|岁岁|岁神|岁宝|岁酱|岁姨|饼干岁", "direct"),
             (_word("bgs"), "fan"),
         ],
     },
@@ -370,7 +450,12 @@ VR_ROSTER = [
     # ==================== 14期 (2021.07) ====================
     {
         "id": "瑞娅", "en": "Rhea", "branch": "VRP", "gen": "14期", "status": "现役",
-        "patterns": [(r"瑞娅|瑞姨|瑞宝", "direct"), (_word("rhea"), "direct")],
+        "patterns": [
+            (r"瑞娅|瑞姨|瑞姐|小瑞|瑞宝", "direct"),
+            (_word("rhea"), "direct"),
+            (r"瑞世糖", "fan"),
+            (_word("rst"), "fan"),
+        ],
     },
     {
         "id": "库伽", "en": "Hakuja", "branch": "VRP", "gen": "14期", "status": "现役",
@@ -392,7 +477,7 @@ VR_ROSTER = [
     # ==================== 13期 (2021.05) ====================
     {
         "id": "轴伊", "en": "Joi", "branch": "VRP", "gen": "13期", "status": "现役",
-        "patterns": [(r"轴伊|轴宝|小轴", "direct"), (_word("joi"), "direct")],
+        "patterns": [(r"轴伊|轴宝|小轴", "direct"), (_word("joi"), "direct"), (r"轴芯", "fan")],
     },
     {
         "id": "桃星", "en": "Tocci", "branch": "VRP", "gen": "13期", "status": "现役",
@@ -413,7 +498,7 @@ VR_ROSTER = [
     # ==================== 12期 (2021.03) ====================
     {
         "id": "勾檀", "en": "Mayumi", "branch": "VRP", "gen": "12期", "status": "现役",
-        "patterns": [(r"勾檀|麻尤米|勾勾", "direct"), (_word("mayumi"), "direct")],
+        "patterns": [(r"勾檀|勾神|麻尤米|勾勾", "direct"), (_word("mayumi"), "direct"), (r"小脑檀", "fan")],
     },
     {
         "id": "九十九", "en": "Tsukumo", "branch": "VRP", "gen": "12期", "status": "毕业/解约",
@@ -431,7 +516,7 @@ VR_ROSTER = [
     # ==================== 11期 (2020.12) ====================
     {
         "id": "千幽", "en": "Chiyuu", "branch": "VRP", "gen": "11期", "status": "现役",
-        "patterns": [(r"千幽", "direct"), (_word("chiyuu"), "direct")],
+        "patterns": [(r"千幽|千神", "direct"), (_word("chiyuu"), "direct"), (_word("21g"), "fan")],
     },
     {
         "id": "伊深", "en": "Imi", "branch": "VRP", "gen": "11期", "status": "毕业/解约",
@@ -482,9 +567,10 @@ VR_ROSTER = [
     {
         "id": "桃濑雪绘", "en": "Yukie", "branch": "VRP", "gen": "7期", "status": "现役",
         "patterns": [
-            (r"桃濑雪绘|雪绘|雪老先生|小雪咪", "direct"),
+            (r"桃濑雪绘|雪绘|雪老先生|雪老师|雪老祖|小雪咪", "direct"),
             (r"(?<!蜜)雪王(?!蜜雪)", "direct"),
             (_word("yukie"), "direct"),
+            (r"态度人", "fan"),
         ],
     },
     {
@@ -553,9 +639,10 @@ VR_ROSTER = [
     {
         "id": "光一", "en": "Kouichi", "branch": "VRP", "gen": "2期", "status": "现役",
         "patterns": [
-            (r"中单光一|(?<![阳目眼时灯月星闪灵白红蓝绿金银余波])光一(?!闪|下|点|样|看|想|听|说|个|次|天|年)", "direct"),
+            (r"中单光一|光神(?!圣|经|奇|器)|(?<![阳目眼时灯月星闪灵白红蓝绿金银余波])光一(?!闪|下|点|样|看|想|听|说|个|次|天|年)", "direct"),
             (_word("zdgy"), "direct"),
             (_word("kouichi"), "direct"),
+            (r"小中单", "fan"),
         ],
     },
     {
@@ -568,7 +655,7 @@ VR_ROSTER = [
     },
     {
         "id": "弥希", "en": "Miki", "branch": "VRP", "gen": "5期", "status": "毕业/解约",
-        "patterns": [(r"弥希", "direct"), (_word("mxmk"), "direct"), (_word("miki"), "direct")],
+        "patterns": [(r"弥希", "direct"), (_word("mxmk"), "direct"), (_word("miki"), "direct"), (r"(?<!老)弥人(?!设)", "fan")],
     },
     {
         "id": "真绯瑠", "en": "Mahiru", "branch": "VRP", "gen": "5期", "status": "现役",
@@ -590,11 +677,20 @@ VR_ROSTER = [
     # ==================== VR Link ====================
     {
         "id": "阿梓", "en": "Azusa", "branch": "Link", "gen": "Link", "status": "现役",
-        "patterns": [(r"阿梓|梓神|梓宝|小孩梓", "direct"), (_word("azusa"), "direct")],
+        "patterns": [
+            (r"阿梓|梓神|梓宝|小孩梓", "direct"),
+            (r"(?<![老的最])资深(?!老|的|胡萝卜|管人|吧友|粉丝|观众|玩家|人士|厨|宅|粉|打工人|用户|编辑|媒体|医生|老师|水友|二刺猿|博兔|绿冻|小礼|雨花|托帕|旁汀|理电|绒绒|脆鲨|小毛|态|xln|xlm|xbt|xfy|yls|zyy|ld|yht|rrm|pts|ldc|tps|rst|nth|xhz)", "direct"),
+            (_word("azusa"), "direct"),
+            (_word("xhz"), "fan"),
+        ],
     },
     {
         "id": "明前奶绿", "en": "Mingqian Nailv", "branch": "Link", "gen": "Link", "status": "现役",
-        "patterns": [(r"明前奶绿|奶绿(?!茶)|奶姐", "direct")],
+        "patterns": [
+            (r"明前奶绿|奶绿(?!茶)|奶姐|奶宝宝", "direct"),
+            (r"奶糖花", "fan"),
+            (_word("nth"), "fan"),
+        ],
     },
     {
         "id": "小可学妹", "en": "Kero", "branch": "Link", "gen": "Link", "status": "现役",
@@ -614,11 +710,20 @@ VR_ROSTER = [
     },
     {
         "id": "恬豆", "en": "Bekki", "branch": "Link", "gen": "Link(四禧丸子)", "status": "现役",
-        "patterns": [(r"恬豆|豆姨", "direct")],
+        "patterns": [
+            (r"恬豆|豆姨", "direct"),
+            (r"(?<![个小大红绿黑黄白土豆豌蚕毛扁四季])豆豆(?!眼|鞋|的)", "direct"),
+            (r"恬豆包", "fan"),
+            (_word("tdb"), "fan"),
+        ],
     },
     {
         "id": "又一", "en": "Yoyi", "branch": "Link", "gen": "Link(四禧丸子)", "status": "现役",
-        "patterns": [(r"又一yoyi|(?:^|\s)又一(?=$|\s)", "direct")],
+        "patterns": [
+            (r"又一(?:yoyi|毕业|休眠|停播|直播|唱歌|皮套|立绘|模型|单推|粉丝|切片|录播|动态|回来|联动|的|啊|呢|吧|吗|了|、|，|,|。|！|!|？|\?|\+|\s|$)|(?<![这那])又一(?=充电|不举|又一)", "direct"),
+            (r"酥酥又", "fan"),
+            (_word("ssy"), "fan"),
+        ],
     },
     {
         "id": "安堂稻荷", "en": "Andou Inari", "branch": "Link", "gen": "Link", "status": "现役",
@@ -679,8 +784,13 @@ def compile_external():
     return compiled
 
 
-# Official Bilibili UIDs (mid) for real-time daily avatar sync across all 108 VR members
+# Official Bilibili UIDs (mid) for real-time daily avatar sync across all 112 VR members
 VR_BILIBILI_MIDS = {
+    # VRP 29期
+    "白石真": 2060951902,
+    "凛凛奈": 2104338047,
+    "灯久": 2089290293,
+    "池野原": 1353427874,
     # VRP 28期
     "小松绿": 1891335475,
     "枝堇": 1150976664,
